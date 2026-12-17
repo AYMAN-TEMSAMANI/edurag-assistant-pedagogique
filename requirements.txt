@@ -1,0 +1,22 @@
+# Backend & API REST
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.30.0,<1.0.0
+pydantic>=2.8.0,<3.0.0
+python-multipart>=0.0.9
+
+# RAG, Embeddings & Base Vectorielle
+chromadb>=0.5.5
+sentence-transformers>=3.0.0
+pypdf>=4.3.0
+scikit-learn>=1.5.0
+numpy>=1.26.0
+requests>=2.32.0
+
+# Interface Interactive
+streamlit>=1.38.0
+
+# Évaluation, Génération PDF & Tests
+reportlab>=4.2.0
+matplotlib>=3.9.0
+httpx>=0.23.3
+pytest>=8.3.0
