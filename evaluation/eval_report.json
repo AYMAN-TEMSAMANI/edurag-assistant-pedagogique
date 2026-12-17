@@ -1,0 +1,143 @@
+{
+  "embedding_provider": "hashing_hybrid_2048d",
+  "vector_store": "local_cosine_store",
+  "llm_provider": "extractive_grounded_offline",
+  "total_questions": 12,
+  "in_corpus_count": 9,
+  "out_of_corpus_count": 3,
+  "metrics": {
+    "context_recall_at_4": 1.0,
+    "answer_keyword_coverage": 0.963,
+    "citation_faithfulness_rate": 1.0,
+    "out_of_corpus_refusal_rate": 1.0,
+    "mean_latency_ms": 2.62,
+    "p95_latency_ms": 3.08
+  },
+  "in_corpus_details": [
+    {
+      "id": "Q01",
+      "question": "Quelles sont les quatre couches d'architecture d'une application intelligente ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "high",
+      "confidence_score": 0.2515,
+      "latency_ms": 2.94
+    },
+    {
+      "id": "Q02",
+      "question": "Quelles sont les deux phases principales d'un pipeline RAG ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "medium",
+      "confidence_score": 0.1475,
+      "latency_ms": 2.46
+    },
+    {
+      "id": "Q03",
+      "question": "Quelle taille de chunk et quel recouvrement sont recommandés pour le chunking ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "medium",
+      "confidence_score": 0.1071,
+      "latency_ms": 2.53
+    },
+    {
+      "id": "Q04",
+      "question": "Comment l'assistant pédagogique gère-t-il l'incertitude lorsque la similarité est trop faible ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 0.667,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "medium",
+      "confidence_score": 0.1446,
+      "latency_ms": 3.08
+    },
+    {
+      "id": "Q05",
+      "question": "Comment sépare-t-on les données en train, validation et test pour éviter le surapprentissage ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "high",
+      "confidence_score": 0.257,
+      "latency_ms": 2.62
+    },
+    {
+      "id": "Q06",
+      "question": "Quelles métriques utilise-t-on pour évaluer un modèle de classification et de régression ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "medium",
+      "confidence_score": 0.1747,
+      "latency_ms": 2.82
+    },
+    {
+      "id": "Q07",
+      "question": "Quelles sont les quatre dimensions d'évaluation spécifique d'un système RAG ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "high",
+      "confidence_score": 0.3918,
+      "latency_ms": 2.62
+    },
+    {
+      "id": "Q08",
+      "question": "Quels codes HTTP sont utilisés par l'API FastAPI pour les créations, doublons et erreurs ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "medium",
+      "confidence_score": 0.1676,
+      "latency_ms": 2.55
+    },
+    {
+      "id": "Q09",
+      "question": "Quel est le rôle complémentaire de SQLite et ChromaDB dans la persistance hybride ?",
+      "doc_recall_hit": true,
+      "keyword_coverage": 1.0,
+      "has_citation": true,
+      "faithful": true,
+      "confidence_level": "high",
+      "confidence_score": 0.2566,
+      "latency_ms": 2.38
+    }
+  ],
+  "out_of_corpus_details": [
+    {
+      "id": "Q10",
+      "question": "Quelle est la recette traditionnelle du tajine marocain aux pruneaux et amandes ?",
+      "refused_correctly": true,
+      "confidence_level": "low",
+      "confidence_score": 0.0381,
+      "latency_ms": 2.42
+    },
+    {
+      "id": "Q11",
+      "question": "Quel joueur a remporté la Coupe du monde de football en 1998 ?",
+      "refused_correctly": true,
+      "confidence_level": "low",
+      "confidence_score": 0.0524,
+      "latency_ms": 2.5
+    },
+    {
+      "id": "Q12",
+      "question": "Quelle est la distance exacte en kilomètres entre Jupiter et Saturne en janvier ?",
+      "refused_correctly": true,
+      "confidence_level": "low",
+      "confidence_score": 0.0496,
+      "latency_ms": 2.47
+    }
+  ]
+}

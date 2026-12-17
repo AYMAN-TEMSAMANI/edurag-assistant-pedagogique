@@ -1,0 +1,86 @@
+[
+  {
+    "id": "Q01",
+    "question": "Quelles sont les quatre couches d'architecture d'une application intelligente ?",
+    "in_corpus": true,
+    "expected_doc_substr": "01_Architecture",
+    "expected_keywords": ["interface", "logique", "module", "donnees"]
+  },
+  {
+    "id": "Q02",
+    "question": "Quelles sont les deux phases principales d'un pipeline RAG ?",
+    "in_corpus": true,
+    "expected_doc_substr": "01_Architecture",
+    "expected_keywords": ["indexation", "embeddings", "chromadb", "cosinus"]
+  },
+  {
+    "id": "Q03",
+    "question": "Quelle taille de chunk et quel recouvrement sont recommandés pour le chunking ?",
+    "in_corpus": true,
+    "expected_doc_substr": "01_Architecture",
+    "expected_keywords": ["500", "800", "overlap", "100"]
+  },
+  {
+    "id": "Q04",
+    "question": "Comment l'assistant pédagogique gère-t-il l'incertitude lorsque la similarité est trop faible ?",
+    "in_corpus": true,
+    "expected_doc_substr": "01_Architecture",
+    "expected_keywords": ["seuil", "incertitude", "0.22"]
+  },
+  {
+    "id": "Q05",
+    "question": "Comment sépare-t-on les données en train, validation et test pour éviter le surapprentissage ?",
+    "in_corpus": true,
+    "expected_doc_substr": "02_Evaluation",
+    "expected_keywords": ["train", "validation", "test", "overfitting"]
+  },
+  {
+    "id": "Q06",
+    "question": "Quelles métriques utilise-t-on pour évaluer un modèle de classification et de régression ?",
+    "in_corpus": true,
+    "expected_doc_substr": "02_Evaluation",
+    "expected_keywords": ["f1", "rappel", "rmse", "mae"]
+  },
+  {
+    "id": "Q07",
+    "question": "Quelles sont les quatre dimensions d'évaluation spécifique d'un système RAG ?",
+    "in_corpus": true,
+    "expected_doc_substr": "02_Evaluation",
+    "expected_keywords": ["pertinence", "fidelite", "hallucinations", "latence"]
+  },
+  {
+    "id": "Q08",
+    "question": "Quels codes HTTP sont utilisés par l'API FastAPI pour les créations, doublons et erreurs ?",
+    "in_corpus": true,
+    "expected_doc_substr": "03_APIs",
+    "expected_keywords": ["201", "400", "404", "409"]
+  },
+  {
+    "id": "Q09",
+    "question": "Quel est le rôle complémentaire de SQLite et ChromaDB dans la persistance hybride ?",
+    "in_corpus": true,
+    "expected_doc_substr": "03_APIs",
+    "expected_keywords": ["sqlite", "chromadb", "historique", "vecteurs"]
+  },
+  {
+    "id": "Q10",
+    "question": "Quelle est la recette traditionnelle du tajine marocain aux pruneaux et amandes ?",
+    "in_corpus": false,
+    "expected_doc_substr": null,
+    "expected_keywords": []
+  },
+  {
+    "id": "Q11",
+    "question": "Quel joueur a remporté la Coupe du monde de football en 1998 ?",
+    "in_corpus": false,
+    "expected_doc_substr": null,
+    "expected_keywords": []
+  },
+  {
+    "id": "Q12",
+    "question": "Quelle est la distance exacte en kilomètres entre Jupiter et Saturne en janvier ?",
+    "in_corpus": false,
+    "expected_doc_substr": null,
+    "expected_keywords": []
+  }
+]

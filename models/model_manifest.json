@@ -1,0 +1,32 @@
+{
+  "manifest_version": "1.0.0",
+  "project": "Projet 01 - Assistant Pedagogique Intelligent (RAG)",
+  "pipeline_version": "rag-v1.0.0",
+  "embedding_config": {
+    "primary_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+    "fallback_model": "hashing_hybrid_2048d",
+    "distance_metric": "cosine",
+    "chunk_size": 700,
+    "chunk_overlap": 120
+  },
+  "retrieval_config": {
+    "default_top_k": 4,
+    "dense_min_similarity_threshold": 0.22,
+    "dense_high_confidence_threshold": 0.45,
+    "hashing_min_similarity_threshold": 0.10,
+    "hashing_high_confidence_threshold": 0.24
+  },
+  "llm_config": {
+    "supported_providers": ["openai_compatible", "gemini", "ollama", "extractive_grounded_offline"],
+    "default_temperature": 0.15
+  },
+  "verified_benchmark": {
+    "dataset": "evaluation/eval_dataset.json",
+    "context_recall_at_4": 1.0,
+    "answer_keyword_coverage": 0.963,
+    "citation_faithfulness_rate": 1.0,
+    "out_of_corpus_refusal_rate": 1.0,
+    "mean_latency_ms": 2.62,
+    "p95_latency_ms": 3.08
+  }
+}
