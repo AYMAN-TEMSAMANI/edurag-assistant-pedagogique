@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import re
+import threading
 import unicodedata
 from abc import ABC, abstractmethod
-from typing import Sequence
+from typing import Any, Sequence
 
 import numpy as np
 import requests
@@ -49,17 +50,30 @@ class EmbeddingProvider(ABC):
         return self.embed_texts([query])[0]
 
 
+_ST_MODEL_CACHE: dict[str, Any] = {}
+_ST_MODEL_LOCK = threading.Lock()
+
+
 class SentenceTransformerEmbeddingProvider(EmbeddingProvider):
-    """Embeddings denses multilingues locaux via sentence-transformers."""
+    """Embeddings denses multilingues locaux via sentence-transformers (mis en cache en mémoire)."""
 
     def __init__(self, model_name: str) -> None:
         from sentence_transformers import SentenceTransformer
 
         self.name = f"sentence_transformers:{model_name}"
-        self._model = SentenceTransformer(model_name)
+        with _ST_MODEL_LOCK:
+            cached = _ST_MODEL_CACHE.get(model_name)
+            if cached is None:
+                cached = SentenceTransformer(model_name)
+                _ST_MODEL_CACHE[model_name] = cached
+            self._model = cached
 
     def embed_texts(self, texts: Sequence[str]) -> list[list[float]]:
-        vectors = self._model.encode(list(texts), normalize_embeddings=True)
+        vectors = self._model.encode(
+            list(texts),
+            normalize_embeddings=True,
+            show_progress_bar=False,
+        )
         return [vec.tolist() for vec in vectors]
 
 

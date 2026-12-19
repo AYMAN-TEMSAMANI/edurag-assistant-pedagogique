@@ -27,6 +27,7 @@ class RetrievedChunk:
     chunk_index: int
     text: str
     similarity_score: float
+    ocr_used: bool = False
 
 
 class VectorStore(ABC):
@@ -84,6 +85,7 @@ class ChromaVectorStore(VectorStore):
                     "course_name": c.course_name,
                     "page_number": c.page_number,
                     "chunk_index": c.chunk_index,
+                    "ocr_used": bool(getattr(c, "ocr_used", False)),
                 }
                 for c in chunks
             ],
@@ -108,6 +110,13 @@ class ChromaVectorStore(VectorStore):
                 where_filter = {"document_id": {"$in": document_ids}}
 
         n_results = min(top_k, count)
+        if where_filter is not None:
+            filtered = self._collection.get(where=where_filter, include=[])
+            filtered_count = len(filtered.get("ids", []))
+            if filtered_count == 0:
+                return []
+            n_results = min(top_k, filtered_count)
+
         results = self._collection.query(
             query_embeddings=[query_embedding],
             n_results=n_results,
@@ -133,6 +142,7 @@ class ChromaVectorStore(VectorStore):
                     chunk_index=int(meta["chunk_index"]),
                     text=str(text),
                     similarity_score=round(sim, 4),
+                    ocr_used=bool(meta.get("ocr_used", False)),
                 )
             )
         return retrieved
@@ -159,6 +169,7 @@ class ChromaVectorStore(VectorStore):
                     "page_number": int(meta["page_number"]),
                     "chunk_index": int(meta["chunk_index"]),
                     "text": str(text),
+                    "ocr_used": bool(meta.get("ocr_used", False)),
                 }
             )
         items.sort(key=lambda x: x["chunk_index"])
@@ -202,6 +213,7 @@ class LocalVectorStore(VectorStore):
                 "page_number": chunk.page_number,
                 "chunk_index": chunk.chunk_index,
                 "text": chunk.text,
+                "ocr_used": bool(getattr(chunk, "ocr_used", False)),
                 "embedding": emb,
             }
         self._save()
@@ -245,6 +257,7 @@ class LocalVectorStore(VectorStore):
                 chunk_index=int(rec["chunk_index"]),
                 text=rec["text"],
                 similarity_score=round(sim, 4),
+                ocr_used=bool(rec.get("ocr_used", False)),
             )
             for sim, rec in scored[:top_k]
         ]
@@ -266,6 +279,7 @@ class LocalVectorStore(VectorStore):
                 "page_number": int(rec["page_number"]),
                 "chunk_index": int(rec["chunk_index"]),
                 "text": rec["text"],
+                "ocr_used": bool(rec.get("ocr_used", False)),
             }
             for rec in self._records.values()
             if rec["document_id"] == document_id

@@ -17,13 +17,23 @@ class TextChunk:
     page_number: int
     chunk_index: int
     text: str
+    ocr_used: bool = False
+
+
+def _is_markdown_table_block(para: str) -> bool:
+    lines = [ln.strip() for ln in para.splitlines() if ln.strip()]
+    return len(lines) >= 2 and sum(1 for ln in lines if "|" in ln) >= 2
 
 
 def _split_sentences(text: str) -> list[str]:
-    """Découpe un texte en paragraphes/phrases tout en préservant la ponctuation."""
+    """Découpe un texte en paragraphes/phrases tout en préservant tableaux Markdown et formules $$...$$."""
     paragraphs = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
     units: list[str] = []
     for para in paragraphs:
+        # Garde les tableaux Markdown et blocs d'équations LaTeX intacts
+        if _is_markdown_table_block(para) or ("$$" in para and para.count("$$") >= 2):
+            units.append(para)
+            continue
         sentences = re.split(r"(?<=[.!?;:])\s+", para)
         for sentence in sentences:
             s = sentence.strip()
@@ -51,6 +61,7 @@ def chunk_pages(
     global_idx = 0
 
     for page in pages:
+        page_ocr = bool(getattr(page, "ocr_used", False))
         units = _split_sentences(page.text)
         if not units:
             continue
@@ -62,7 +73,7 @@ def chunk_pages(
             # Si une seule unité dépasse chunk_size, on la découpe par fenêtre glissante
             if len(unit) > chunk_size:
                 if current_parts:
-                    chunk_text = " ".join(current_parts).strip()
+                    chunk_text = "\n\n".join(current_parts).strip() if any("\n" in p for p in current_parts) else " ".join(current_parts).strip()
                     chunks.append(
                         TextChunk(
                             chunk_id=f"{document_id}_c{global_idx:04d}",
@@ -72,6 +83,7 @@ def chunk_pages(
                             page_number=page.page_number,
                             chunk_index=global_idx,
                             text=chunk_text,
+                            ocr_used=page_ocr,
                         )
                     )
                     global_idx += 1
@@ -91,6 +103,7 @@ def chunk_pages(
                                 page_number=page.page_number,
                                 chunk_index=global_idx,
                                 text=slice_text,
+                                ocr_used=page_ocr,
                             )
                         )
                         global_idx += 1
@@ -98,7 +111,7 @@ def chunk_pages(
 
             projected_len = current_len + len(unit) + (1 if current_parts else 0)
             if projected_len > chunk_size and current_parts:
-                chunk_text = " ".join(current_parts).strip()
+                chunk_text = "\n\n".join(current_parts).strip() if any("\n" in p for p in current_parts) else " ".join(current_parts).strip()
                 chunks.append(
                     TextChunk(
                         chunk_id=f"{document_id}_c{global_idx:04d}",
@@ -108,6 +121,7 @@ def chunk_pages(
                         page_number=page.page_number,
                         chunk_index=global_idx,
                         text=chunk_text,
+                        ocr_used=page_ocr,
                     )
                 )
                 global_idx += 1
@@ -128,7 +142,7 @@ def chunk_pages(
                 current_len = projected_len
 
         if current_parts:
-            chunk_text = " ".join(current_parts).strip()
+            chunk_text = "\n\n".join(current_parts).strip() if any("\n" in p for p in current_parts) else " ".join(current_parts).strip()
             chunks.append(
                 TextChunk(
                     chunk_id=f"{document_id}_c{global_idx:04d}",
@@ -138,6 +152,7 @@ def chunk_pages(
                     page_number=page.page_number,
                     chunk_index=global_idx,
                     text=chunk_text,
+                    ocr_used=page_ocr,
                 )
             )
             global_idx += 1

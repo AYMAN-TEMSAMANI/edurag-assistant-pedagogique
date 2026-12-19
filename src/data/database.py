@@ -145,6 +145,18 @@ class SQLiteRepository:
             ).fetchall()
             return [dict(r) for r in rows]
 
+    def update_document_stats(
+        self, doc_id: str, *, page_count: int, chunk_count: int
+    ) -> Optional[dict[str, Any]]:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE documents SET page_count = ?, chunk_count = ? WHERE id = ?",
+                (page_count, chunk_count, doc_id),
+            )
+            if cur.rowcount == 0:
+                return None
+        return self.get_document(doc_id)
+
     def delete_document(self, doc_id: str) -> Optional[dict[str, Any]]:
         doc = self.get_document(doc_id)
         if not doc:
