@@ -34,6 +34,14 @@ class DocumentUploadResponse(BaseModel):
     document: DocumentMetadata
 
 
+class LoadSamplesResponse(BaseModel):
+    message: str
+    loaded_count: int
+    skipped_count: int
+    loaded_documents: list[DocumentMetadata]
+    skipped_filenames: list[str]
+
+
 class DocumentDetailResponse(BaseModel):
     document: DocumentMetadata
     preview_chunks: list[dict]
@@ -53,6 +61,7 @@ class SourcePassage(BaseModel):
     chunk_index: int
     similarity_score: float = Field(..., ge=0.0, le=1.0)
     excerpt: str
+    ocr_used: bool = False
 
 
 class QuestionRequest(BaseModel):
@@ -77,6 +86,10 @@ class QuestionRequest(BaseModel):
         le=10,
         description="Nombre maximal de passages pertinents à récupérer.",
     )
+    allow_general_knowledge: bool = Field(
+        default=False,
+        description="Opt-in explicite autorisant le tuteur IA à répondre hors-support avec ses connaissances générales.",
+    )
 
 
 class QuestionResponse(BaseModel):
@@ -84,12 +97,145 @@ class QuestionResponse(BaseModel):
     message_id: str
     question: str
     answer: str
-    confidence_level: Literal["high", "medium", "low"]
+    confidence_level: Literal["high", "medium", "low", "general"]
     confidence_score: float = Field(..., ge=0.0, le=1.0)
+    uncertainty_flag: bool = False
+    partial_coverage: bool = False
     uncertainty_warning: Optional[str] = None
+    knowledge_source: Literal[
+        "rag_grounded", "general_ai_opt_in", "direct_chat", "catalog", "refusal"
+    ] = "rag_grounded"
     sources: list[SourcePassage]
     latency_ms: float
     llm_provider: str
+
+
+class QuizRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Identifiants des supports PDF sur lesquels générer le quiz.",
+    )
+    num_questions: int = Field(default=5, ge=2, le=8)
+    difficulty: Literal["facile", "examen", "difficile"] = Field(
+        default="examen",
+        description="Niveau de difficulté du quiz : facile, examen ou difficile.",
+    )
+
+
+class QuizQuestion(BaseModel):
+    question: str
+    options: list[str]
+    correct_index: int = Field(..., ge=0, le=3)
+    explanation: str
+    source_hint: Optional[str] = None
+
+
+class QuizResponse(BaseModel):
+    questions: list[QuizQuestion]
+    source_titles: list[str]
+    difficulty: str = "examen"
+    llm_provider: str
+    latency_ms: float
+
+
+class FlashcardsRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Identifiants des supports PDF sur lesquels générer les flashcards 3D.",
+    )
+    num_cards: int = Field(default=8, ge=3, le=12)
+
+
+class FlashcardItem(BaseModel):
+    id: str = "fc_1"
+    category: str = "Concept"
+    difficulty: str = "Examen"
+    question: str
+    hint: Optional[str] = None
+    answer: str
+    key_takeaway: Optional[str] = None
+    source_page: Optional[str] = None
+    # Alias rétrocompatibles
+    front: str = ""
+    back: str = ""
+    source_hint: Optional[str] = None
+
+
+class FlashcardsResponse(BaseModel):
+    cards: list[FlashcardItem]
+    source_titles: list[str]
+    llm_provider: str
+    latency_ms: float
+
+
+class FormulasRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Identifiants des supports PDF dont extraire le formulaire interactif.",
+    )
+
+
+class FormulaParameter(BaseModel):
+    symbol_latex: str
+    name: str
+    color: str = "#818CF8"
+    role: str
+    range_or_unit: str = "ℝ"
+    effect_when_increased: str
+
+
+class FormulaInteractiveParam(BaseModel):
+    name: str
+    label: str
+    min: float = -3.0
+    max: float = 3.0
+    step: float = 0.1
+    default: float = 1.0
+
+
+class FormulaVisualSpec(BaseModel):
+    type: Literal[
+        "sigmoid", "logit", "likelihood", "linear", "gradient", "normal", "kfold", "generic_diagram"
+    ] = "sigmoid"
+    interactive_param: FormulaInteractiveParam
+    annotations: list[str] = Field(default_factory=list)
+
+
+class FormulaItem(BaseModel):
+    id: str = "fm_1"
+    title: str
+    formula_latex: str
+    intuitive_summary: str
+    source_page: Optional[str] = None
+    parameters: list[FormulaParameter]
+    visual: FormulaVisualSpec
+
+
+class FormulasResponse(BaseModel):
+    formulas: list[FormulaItem]
+    source_titles: list[str]
+    llm_provider: str
+    latency_ms: float
+
+
+class VisualRequest(BaseModel):
+    topic: str = Field(..., min_length=2, max_length=1500, description="Sujet ou prompt du visuel pédagogique.")
+    document_ids: Optional[list[str]] = Field(default=None, description="Supports PDF de référence.")
+    style: Literal["infographie", "schema_architecture", "mindmap", "fiche_formules"] = Field(
+        default="infographie",
+        description="Style visuel souhaité.",
+    )
+
+
+class VisualResponse(BaseModel):
+    topic: str
+    style: str
+    media_type: Literal["image/png", "image/svg+xml"]
+    data_url: str
+    caption: str
+    engine_label: str
+    source_titles: list[str]
+    latency_ms: float
 
 
 class SummaryRequest(BaseModel):

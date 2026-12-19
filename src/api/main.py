@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 
 from src.ai.pdf_parser import PDFExtractionError
 from src.api.dependencies import get_rag_service, verify_api_key
-from src.config import Settings, get_settings
+from src.config import BASE_DIR, Settings, get_settings
 from src.models.schemas import (
     ConversationDetailResponse,
     ConversationSummary,
@@ -20,19 +23,31 @@ from src.models.schemas import (
     DocumentUploadResponse,
     FeedbackRequest,
     FeedbackResponse,
+    FlashcardsRequest,
+    FlashcardsResponse,
+    FormulasRequest,
+    FormulasResponse,
     HealthResponse,
+    LoadSamplesResponse,
     QuestionRequest,
     QuestionResponse,
+    QuizRequest,
+    QuizResponse,
     RecommendationRequest,
     RecommendationResponse,
     SummaryRequest,
     SummaryResponse,
+    VisualRequest,
+    VisualResponse,
 )
 from src.services.rag_service import (
     DocumentNotFoundError,
     DuplicateDocumentError,
     RAGService,
 )
+
+logger = logging.getLogger(__name__)
+FRONTEND_STUDIO_HTML = BASE_DIR / "frontend" / "edurag_notebook_studio.html"
 
 
 def create_app(
@@ -62,6 +77,7 @@ def create_app(
 
     app.state.settings = cfg
     app.state.rag_service = service
+    app.state.embedding_provider = service.embeddings
 
     app.add_middleware(
         CORSMiddleware,
@@ -71,6 +87,27 @@ def create_app(
         allow_headers=["*"],
     )
 
+    @app.exception_handler(RequestValidationError)
+    async def validation_exception_handler(request: Request, exc: RequestValidationError):
+        parts: list[str] = []
+        for err in exc.errors():
+            loc = ".".join(str(x) for x in err.get("loc", []) if x != "body")
+            msg = err.get("msg", "Valeur invalide")
+            parts.append(f"{loc} : {msg}" if loc else msg)
+        detail = "Requête invalide — " + " ; ".join(parts) if parts else "Données de requête invalides."
+        return JSONResponse(
+            status_code=422,
+            content={"detail": detail},
+        )
+
+    @app.exception_handler(Exception)
+    async def unhandled_exception_handler(request: Request, exc: Exception):
+        logger.exception("Erreur interne non gérée sur %s %s", request.method, request.url.path)
+        return JSONResponse(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            content={"detail": f"Erreur interne du serveur : {exc}"},
+        )
+
     @app.middleware("http")
     async def add_process_time_header(request: Request, call_next):
         start = time.perf_counter()
@@ -79,7 +116,17 @@ def create_app(
         response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
         return response
 
-    # --- Système ---
+    # --- Système & Interface ---
+
+    @app.get("/", include_in_schema=False)
+    def serve_notebook_studio() -> FileResponse:
+        """Sert l'interface web Notebook Studio directement depuis FastAPI."""
+        if not FRONTEND_STUDIO_HTML.exists():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Interface Notebook Studio introuvable.",
+            )
+        return FileResponse(FRONTEND_STUDIO_HTML, media_type="text/html")
 
     @app.get("/health", response_model=HealthResponse, tags=["Système"])
     def health_check(svc: RAGService = Depends(get_rag_service)) -> HealthResponse:
@@ -102,10 +149,22 @@ def create_app(
         svc: RAGService = Depends(get_rag_service),
     ) -> DocumentUploadResponse:
         """Importe un PDF, extrait/segmente le texte, calcule les embeddings et indexe les passages."""
-        content = await file.read()
+        if not file or not file.filename:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Aucun fichier PDF reçu dans la requête.",
+            )
+        try:
+            content = await file.read()
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Impossible de lire le flux du fichier téléversé : {exc}",
+            ) from exc
+
         try:
             doc = svc.ingest_pdf_bytes(
-                filename=file.filename or "document.pdf",
+                filename=file.filename,
                 content=content,
                 course_name=course_name,
                 title=title,
@@ -114,10 +173,45 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         except (ValueError, PDFExtractionError) as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Échec inattendu lors de l'indexation du PDF %s", file.filename)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Échec de l'indexation du PDF « {file.filename} » : {exc}",
+            ) from exc
 
         return DocumentUploadResponse(
             message=f"Support « {doc['title']} » indexé avec succès ({doc['chunk_count']} passages).",
             document=DocumentMetadata(**doc),
+        )
+
+    @app.post(
+        "/documents/load-samples",
+        response_model=LoadSamplesResponse,
+        tags=["Documents"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def load_sample_documents(
+        svc: RAGService = Depends(get_rag_service),
+    ) -> LoadSamplesResponse:
+        """Indexe en un clic les supports de cours de démonstration depuis data/sample_courses/."""
+        try:
+            result = svc.load_sample_courses()
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Erreur lors du chargement des cours de démonstration")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Impossible de charger les cours de démonstration : {exc}",
+            ) from exc
+
+        return LoadSamplesResponse(
+            message=result["message"],
+            loaded_count=result["loaded_count"],
+            skipped_count=result["skipped_count"],
+            loaded_documents=[DocumentMetadata(**doc) for doc in result["loaded_documents"]],
+            skipped_filenames=result["skipped_filenames"],
         )
 
     @app.get(
@@ -149,6 +243,37 @@ def create_app(
             preview_chunks=detail["preview_chunks"],
         )
 
+    @app.post(
+        "/documents/{document_id}/reindex",
+        response_model=DocumentUploadResponse,
+        tags=["Documents"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def reindex_document(
+        document_id: str, svc: RAGService = Depends(get_rag_service)
+    ) -> DocumentUploadResponse:
+        """Ré-extrait (avec Vision OCR) et ré-indexe un document PDF déjà présent en un clic."""
+        try:
+            result = svc.reindex_document(document_id)
+        except DocumentNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except (FileNotFoundError, ValueError, PDFExtractionError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Échec inattendu lors de la ré-indexation du document %s", document_id)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Échec de la ré-indexation Vision OCR : {exc}",
+            ) from exc
+
+        doc = result["document"]
+        ocr_pages = result["ocr_pages"]
+        ocr_note = f", dont {ocr_pages} page(s) analysée(s) par Vision OCR" if ocr_pages else ""
+        return DocumentUploadResponse(
+            message=f"Support « {doc['title']} » ré-indexé ({doc['chunk_count']} passages{ocr_note}).",
+            document=DocumentMetadata(**doc),
+        )
+
     @app.delete(
         "/documents/{document_id}",
         response_model=DeleteDocumentResponse,
@@ -176,17 +301,115 @@ def create_app(
     def ask_question(
         payload: QuestionRequest, svc: RAGService = Depends(get_rag_service)
     ) -> QuestionResponse:
-        """Répond à une question étudiante à partir des cours avec sources et score de confiance."""
+        """Répond à une question étudiante à partir des cours (ou via connaissances générales si opt-in explicite)."""
         try:
             result = svc.answer_question(
                 question=payload.question,
                 conversation_id=payload.conversation_id,
                 document_ids=payload.document_ids,
                 top_k=payload.top_k,
+                allow_general_knowledge=payload.allow_general_knowledge,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
         return QuestionResponse(**result)
+
+    @app.post(
+        "/questions/general",
+        response_model=QuestionResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def ask_question_general(
+        payload: QuestionRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> QuestionResponse:
+        """Explique une notion hors-support via le tuteur IA (opt-in explicite de l'utilisateur)."""
+        try:
+            result = svc.answer_question(
+                question=payload.question,
+                conversation_id=payload.conversation_id,
+                document_ids=payload.document_ids,
+                top_k=payload.top_k,
+                allow_general_knowledge=True,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return QuestionResponse(**result)
+
+    @app.post(
+        "/quiz",
+        response_model=QuizResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_quiz(
+        payload: QuizRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> QuizResponse:
+        """Génère dynamiquement un QCM (facile/examen/difficile, LaTeX + explications) sur les PDF sélectionnés."""
+        try:
+            result = svc.generate_quiz(
+                document_ids=payload.document_ids,
+                num_questions=payload.num_questions,
+                difficulty=payload.difficulty,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return QuizResponse(**result)
+
+    @app.post(
+        "/flashcards",
+        response_model=FlashcardsResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_flashcards(
+        payload: FlashcardsRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> FlashcardsResponse:
+        """Génère des flashcards 3D de révision rapide depuis les PDF actifs."""
+        try:
+            result = svc.generate_flashcards(
+                document_ids=payload.document_ids,
+                num_cards=payload.num_cards,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return FlashcardsResponse(**result)
+
+    @app.post(
+        "/studio/visual",
+        response_model=VisualResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_visual(
+        payload: VisualRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> VisualResponse:
+        """Génère une infographie ou un schéma via Nano Banana (Gemini Image) avec fallback Vector Canvas SVG."""
+        try:
+            result = svc.generate_visual(
+                topic=payload.topic,
+                document_ids=payload.document_ids,
+                style=payload.style,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return VisualResponse(**result)
+
+    @app.post(
+        "/studio/formulas",
+        response_model=FormulasResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_formulas(
+        payload: FormulasRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> FormulasResponse:
+        """Extrait les formules mathématiques clés des PDF avec anatomie colorée des paramètres et dessin live."""
+        try:
+            result = svc.generate_formulas(document_ids=payload.document_ids)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return FormulasResponse(**result)
 
     @app.post(
         "/summaries",
