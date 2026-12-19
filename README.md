@@ -145,7 +145,7 @@ python evaluation/eval_rag.py
 
 ---
 
-## 👥 Équipe Projet
+##  Équipe Projet
 
 - **TEMSAMANI Ayman** — Cycle Ingénieur, **EMSI Tanger**
 - **ZITI Rabab** — Cycle Ingénieur, **EMSI Tanger**
