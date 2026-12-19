@@ -1,4 +1,4 @@
-# 🎓 EduRAG — Assistant Pédagogique Intelligent & AI Learning Studio
+# EduRAG — Assistant Pédagogique Intelligent & AI Learning Studio
 
 [![EduRAG CI](https://github.com/AYMAN-TEMSAMANI/edurag-assistant-pedagogique/actions/workflows/ci.yml/badge.svg)](https://github.com/AYMAN-TEMSAMANI/edurag-assistant-pedagogique/actions/workflows/ci.yml)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
@@ -14,37 +14,25 @@
 
 ---
 
-## ✨ Fonctionnalités Phares
+##  Fonctionnalités Phares
 
-- **👁️ Multimodal Vision OCR Universel (`pypdf` + `pypdfium2` + Gemini Vision)** : détecte automatiquement les diapositives contenant des captures d'écran, tableaux ou formules en images, les transcrit en parallèle en Markdown + LaTeX (`$$...$$` / `$...$`), marque les passages `Vision OCR` et propose un bouton de ré-indexation 1-clic (`↻`) par document.
-- **🛡️ Ancrage 3 Niveaux & Tuteur Hors-Support Opt-In (100 % Conforme Ch. 3)** :
+- ** Multimodal Vision OCR Universel (`pypdf` + `pypdfium2` + Gemini Vision)** : détecte automatiquement les diapositives contenant des captures d'écran, tableaux ou formules en images, les transcrit en parallèle en Markdown + LaTeX (`$$...$$` / `$...$`), marque les passages `Vision OCR` et propose un bouton de ré-indexation 1-clic (`↻`) par document.
+- ** Ancrage 3 Niveaux & Tuteur Hors-Support Opt-In (100 % Conforme Ch. 3)** :
   1. **Dans le cours** : réponse sourcée de niveau professeur avec formules KaTeX, courbe interactive et citations cliquables `[1]`.
   2. **Partiellement couvert** : répond sur la partie présente dans les PDF et propose **`✨ Compléter la partie hors-cours (IA Générale)`**.
   3. **Hors-cours (`allow_general_knowledge=False` par défaut)** : refus prudent (`uncertainty_flag=True`, zéro hallucination) accompagné du bouton opt-in **`✨ Expliquer quand même en détail`**, clairement tagué **`🌐 Hors-support · Connaissances générales IA`**.
-- **🧠 Recherche Hybride, Acronymes & Mémoire 6 Tours** : combine similarité cosinus dense (`paraphrase-multilingual-MiniLM-L12-v2`), boost lexical/abréviations (`reg log`, `reg lin`, `cv`, `ml`, `ia`, `bd`, `svm`, `acp`…), pénalité anti-diapos intercalaires vides et mémoire SQLite des 6 derniers tours.
-- **📈 Labo Courbes & Maths 60fps** : graphes interactifs HTML5 Canvas 2D (Sigmoïde, Log-Loss, Descente de Gradient, Régression Linéaire, Distribution Normale, ReLU) avec sliders en temps réel, survol `(x, y)` et animations fluides directement dans le chat et le Studio.
+- ** Recherche Hybride, Acronymes & Mémoire 6 Tours** : combine similarité cosinus dense (`paraphrase-multilingual-MiniLM-L12-v2`), boost lexical/abréviations (`reg log`, `reg lin`, `cv`, `ml`, `ia`, `bd`, `svm`, `acp`…), pénalité anti-diapos intercalaires vides et mémoire SQLite des 6 derniers tours.
+- ** Labo Courbes & Maths 60fps** : graphes interactifs HTML5 Canvas 2D (Sigmoïde, Log-Loss, Descente de Gradient, Régression Linéaire, Distribution Normale, ReLU) avec sliders en temps réel, survol `(x, y)` et animations fluides directement dans le chat et le Studio.
 - **∑ Formulaire Interactif (Anatomie des Formules & Dessin Live)** : extrait automatiquement les équations des PDF, affiche une puce colorée interactive pour chaque symbole ($\beta_0$, $\beta_1$, $P$, $\alpha$, $y_i$…), explique son rôle et son effet visuel, et anime la courbe/diagramme en direct.
-- **🃏 Study Deck · Flashcards 3D Examen** : génère 8 cartes d'entraînement approfondies (pièges d'examen, dérivations LaTeX, comparaisons, applications) avec retournement 3D 60fps, bouton **Indice**, auto-évaluation (`À revoir` / `Moyen` / `Maîtrisé`), barre de maîtrise et raccourcis clavier (`Espace`, `←`/`→`, `H`, `1`/`2`/`3`).
-- **🎓 Quiz Exam IA Dynamique** : génère 5 QCM personnalisés selon 3 niveaux (*Facile / Examen / Difficile*) avec formules KaTeX, explications sourcées, anneau de score animé et confettis à 100 %.
-- **🎨 Canvas Visuel · Nano Banana** : génère des infographies, schémas d'architecture, mindmaps ou fiches formules via Gemini Native Image (`Nano Banana`) avec bascule garantie vers un **Vector Canvas SVG** dark-mode et export **PNG haute résolution** en 1 clic.
-- **🖥️ Studio 3 Colonnes Redimensionnable & Réorganisable (60fps)** : poignées de redimensionnement fluides, glisser-déposer / flèches `←`/`→` pour réorganiser **Sources / Chat / Studio**, palette **Spotlight (`Ctrl+K`)**, **Trace RAG** dépliable sous chaque réponse et tiroir **Inspecteur de Source**.
+- ** Study Deck · Flashcards 3D Examen** : génère 8 cartes d'entraînement approfondies (pièges d'examen, dérivations LaTeX, comparaisons, applications) avec retournement 3D 60fps, bouton **Indice**, auto-évaluation (`À revoir` / `Moyen` / `Maîtrisé`), barre de maîtrise et raccourcis clavier (`Espace`, `←`/`→`, `H`, `1`/`2`/`3`).
+- ** Quiz Exam IA Dynamique** : génère 5 QCM personnalisés selon 3 niveaux (*Facile / Examen / Difficile*) avec formules KaTeX, explications sourcées, anneau de score animé et confettis à 100 %.
+- ** Canvas Visuel · Nano Banana** : génère des infographies, schémas d'architecture, mindmaps ou fiches formules via Gemini Native Image (`Nano Banana`) avec bascule garantie vers un **Vector Canvas SVG** dark-mode et export **PNG haute résolution** en 1 clic.
+- ** Studio 3 Colonnes Redimensionnable & Réorganisable (60fps)** : poignées de redimensionnement fluides, glisser-déposer / flèches `←`/`→` pour réorganiser **Sources / Chat / Studio**, palette **Spotlight (`Ctrl+K`)**, **Trace RAG** dépliable sous chaque réponse et tiroir **Inspecteur de Source**.
+
 
 ---
 
-## 📋 Alignement avec les 6 chapitres du Cahier des Charges
-
-| Chapitre | Implémentation & Preuve dans le dépôt |
-| --- | --- |
-| **Ch. 1 — Cadrage & Éthique** | `docs/01_cahier_des_charges.md` (problématique, personas, cas d'usage, critères mesurables, garde-fous éthiques) |
-| **Ch. 2 — Conception & UML** | `docs/02_architecture_et_uml.md` (architecture 4 couches + diagrammes UML Use Case, Classes et Séquence) |
-| **Ch. 3 — Module IA & Évaluation** | `src/ai/` (Vision OCR, chunking, embeddings, ChromaDB, LLM hybride) + `evaluation/eval_rag.py` + `docs/03_evaluation_rag.md` |
-| **Ch. 4 — API REST & Tests** | `src/api/main.py` (FastAPI + Swagger `/docs` + `X-API-Key`) + `tests/` (**13 tests unitaires & intégration API**) |
-| **Ch. 5 — Interfaces Interactives** | `frontend/edurag_notebook_studio.html` (Notebook Studio 60fps servi sur `/`) + `frontend/app.py` (Streamlit) |
-| **Ch. 6 — Packaging, Docker & CI/CD** | Git workflow, `.github/workflows/ci.yml`, `requirements.txt`, `.env.example`, `models/model_manifest.json`, `Dockerfile.*`, `docker-compose.yml` |
-
----
-
-## 🗂️ Structure du projet
+##  Structure du projet
 
 ```text
 assistant_pedagogique_rag/
@@ -78,7 +66,7 @@ assistant_pedagogique_rag/
 
 ---
 
-## 🚀 Démarrage rapide (Local)
+##  Démarrage rapide (Local)
 
 ```bash
 # 1. Créer un environnement virtuel Python 3.11 et installer les dépendances
@@ -100,7 +88,7 @@ Accès immédiat :
 
 ---
 
-## 🐳 Démarrage rapide (Docker)
+##  Démarrage rapide (Docker)
 
 ```bash
 # Lancer toute la stack (API + Notebook Studio + Streamlit) avec persistance des données
@@ -121,7 +109,7 @@ docker run -p 8000:8000 --env-file .env edurag-api
 
 ---
 
-## 🔌 Endpoints REST principaux
+##  Endpoints REST principaux
 
 | Méthode | Endpoint | Description |
 | --- | --- | --- |
@@ -145,7 +133,7 @@ docker run -p 8000:8000 --env-file .env edurag-api
 
 ---
 
-## 🧪 Tests automatisés, CI/CD & Évaluation RAG
+##  Tests automatisés, CI/CD & Évaluation RAG
 
 ```bash
 # Exécuter les 13 tests unitaires et API hors-ligne (identique à GitHub Actions CI)
