@@ -1,4 +1,4 @@
-"""Génère trois supports de cours PDF réalistes pour tester et démontrer le système RAG."""
+
 
 from __future__ import annotations
 
