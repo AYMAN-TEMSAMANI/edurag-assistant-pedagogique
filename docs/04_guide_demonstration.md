@@ -1,4 +1,4 @@
-# Scénario de Démonstration de Bout en Bout (Soutenance)
+# Scénario de Démonstration de Bout en Bout 
 
 Durée recommandée : **6 à 8 minutes** — Équipe : **TEMSAMANI Ayman** & **ZITI Rabab** (EMSI Tanger).
 
