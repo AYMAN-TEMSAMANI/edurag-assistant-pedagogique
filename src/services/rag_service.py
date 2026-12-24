@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any, Optional
 import unicodedata
 
+import numpy as np
+
 from src.ai.chunker import chunk_pages
 from src.ai.embeddings import (
     FRENCH_STOPWORDS,
@@ -856,8 +858,10 @@ class RAGService:
         document_ids: Optional[list[str]] = None,
         top_k: Optional[int] = None,
         allow_general_knowledge: bool = False,
+        tutor_mode: str = "direct",
     ) -> dict[str, Any]:
         start_time = time.perf_counter()
+        mode = "socratic" if str(tutor_mode).lower() == "socratic" else "direct"
         clean_q = question.strip()
         if len(clean_q) < 3:
             raise ValueError("La question doit contenir au moins 3 caractères.")
@@ -922,12 +926,16 @@ class RAGService:
         # 0) Mode opt-in explicite : Tuteur IA Connaissances Générales (hors-support)
         if allow_general_knowledge:
             try:
-                answer = self.llm.generate_general_answer(clean_q, chat_history=chat_history)
+                answer = self.llm.generate_general_answer(
+                    clean_q, chat_history=chat_history, tutor_mode=mode
+                )
                 used_llm_provider = self.llm.name
             except Exception as exc:
                 logger.warning("Erreur fournisseur LLM en mode hors-support (%s), bascule notice.", exc)
                 fallback = ExtractiveGroundedLLMProvider()
-                answer = fallback.generate_general_answer(clean_q, chat_history=chat_history)
+                answer = fallback.generate_general_answer(
+                    clean_q, chat_history=chat_history, tutor_mode=mode
+                )
                 used_llm_provider = fallback.name
 
             latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
@@ -950,6 +958,7 @@ class RAGService:
                 "uncertainty_flag": False,
                 "uncertainty_warning": None,
                 "knowledge_source": "general_ai_opt_in",
+                "tutor_mode": mode,
                 "sources": [],
                 "latency_ms": latency_ms,
                 "llm_provider": used_llm_provider,
@@ -981,6 +990,7 @@ class RAGService:
                 "uncertainty_flag": False,
                 "uncertainty_warning": None,
                 "knowledge_source": "direct_chat",
+                "tutor_mode": mode,
                 "sources": [],
                 "latency_ms": latency_ms,
                 "llm_provider": "daily_chat_instant",
@@ -1027,6 +1037,7 @@ class RAGService:
                 "uncertainty_flag": False,
                 "uncertainty_warning": None,
                 "knowledge_source": "catalog",
+                "tutor_mode": mode,
                 "sources": [],
                 "latency_ms": latency_ms,
                 "llm_provider": "catalog_instant",
@@ -1063,6 +1074,7 @@ class RAGService:
                         overview_chunks,
                         available_documents=available_doc_labels,
                         chat_history=chat_history,
+                        tutor_mode=mode,
                     )
                     used_llm_provider = self.llm.name
                 except Exception as exc:
@@ -1073,6 +1085,7 @@ class RAGService:
                         overview_chunks,
                         available_documents=available_doc_labels,
                         chat_history=chat_history,
+                        tutor_mode=mode,
                     )
                     used_llm_provider = fallback.name
 
@@ -1109,6 +1122,7 @@ class RAGService:
                     "uncertainty_flag": False,
                     "uncertainty_warning": None,
                     "knowledge_source": "rag_grounded",
+                    "tutor_mode": mode,
                     "sources": sources_payload,
                     "latency_ms": latency_ms,
                     "llm_provider": used_llm_provider,
@@ -1206,6 +1220,7 @@ class RAGService:
                     relevant,
                     available_documents=available_doc_labels,
                     chat_history=chat_history,
+                    tutor_mode=mode,
                 )
                 used_llm_provider = self.llm.name
             except Exception as exc:
@@ -1216,6 +1231,7 @@ class RAGService:
                     relevant,
                     available_documents=available_doc_labels,
                     chat_history=chat_history,
+                    tutor_mode=mode,
                 )
                 used_llm_provider = fallback.name
             used_sources = relevant
@@ -1262,6 +1278,7 @@ class RAGService:
             "partial_coverage": partial_coverage,
             "uncertainty_warning": uncertainty_warning,
             "knowledge_source": knowledge_source,
+            "tutor_mode": mode,
             "sources": sources_payload,
             "latency_ms": latency_ms,
             "llm_provider": used_llm_provider,
@@ -1450,6 +1467,282 @@ class RAGService:
             "latency_ms": latency_ms,
         }
 
+    # --- Graphe de Connaissances Interactif (POST /studio/mindmap) ---
+
+    def generate_mindmap(
+        self,
+        *,
+        document_ids: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        """Extrait un graphe de connaissances interactif (nœuds, formules, arêtes) depuis les PDF actifs."""
+        start_time = time.perf_counter()
+        target_docs, sampled = self._sample_studio_chunks(document_ids=document_ids, max_total=12)
+        if not target_docs:
+            raise ValueError("Aucun support de cours PDF n'est sélectionné pour générer le graphe de connaissances.")
+        if not sampled:
+            raise ValueError("Les supports sélectionnés ne contiennent pas assez de contenu indexé.")
+
+        try:
+            graph = self.llm.generate_mindmap(sampled)
+            used_provider = self.llm.name
+        except Exception as exc:
+            logger.warning("Erreur LLM génération mindmap (%s), bascule graphe extractif.", exc)
+            fallback = ExtractiveGroundedLLMProvider()
+            graph = fallback.generate_mindmap(sampled)
+            used_provider = fallback.name
+
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return {
+            "title": graph["title"],
+            "nodes": graph["nodes"],
+            "edges": graph["edges"],
+            "source_titles": [d["title"] for d in target_docs],
+            "llm_provider": used_provider,
+            "latency_ms": latency_ms,
+        }
+
+    # --- Podcast / Audio Overview IA à 2 animateurs (POST /studio/audio-script) ---
+
+    def generate_audio_script(
+        self,
+        *,
+        document_ids: Optional[list[str]] = None,
+        language: str = "fr",
+    ) -> dict[str, Any]:
+        """Génère un dialogue audio pédagogique (Host A & Host B) à partir des PDF actifs."""
+        start_time = time.perf_counter()
+        lang = "en" if str(language).lower() == "en" else "fr"
+        target_docs, sampled = self._sample_studio_chunks(document_ids=document_ids, max_total=12)
+        if not target_docs:
+            raise ValueError("Aucun support de cours PDF n'est sélectionné pour générer le podcast audio.")
+        if not sampled:
+            raise ValueError("Les supports sélectionnés ne contiennent pas assez de contenu indexé.")
+
+        try:
+            script = self.llm.generate_audio_script(sampled, language=lang)
+            used_provider = self.llm.name
+        except Exception as exc:
+            logger.warning("Erreur LLM génération audio-script (%s), bascule script extractif.", exc)
+            fallback = ExtractiveGroundedLLMProvider()
+            script = fallback.generate_audio_script(sampled, language=lang)
+            used_provider = fallback.name
+
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return {
+            "title": script["title"],
+            "subtitle": script["subtitle"],
+            "turns": script["turns"],
+            "estimated_seconds": script["estimated_seconds"],
+            "source_titles": [d["title"] for d in target_docs],
+            "llm_provider": used_provider,
+            "latency_ms": latency_ms,
+        }
+
+    # --- Professeur IA Live (Leçon multi-scènes narrée + visuels synchronisés) ---
+
+    def generate_live_lesson(
+        self,
+        *,
+        prompt: str,
+        conversation_history: Optional[list[dict[str, str]]] = None,
+        document_ids: Optional[list[str]] = None,
+        allow_general_knowledge: bool = True,
+        language: str = "auto",
+    ) -> dict[str, Any]:
+        """Génère une leçon interactive multi-scènes (toutes disciplines) ancrée dans les PDF si pertinent."""
+        start_time = time.perf_counter()
+        clean_prompt = prompt.strip()
+        if len(clean_prompt) < 2:
+            raise ValueError("La demande doit contenir au moins 2 caractères.")
+
+        lang = (
+            ("en" if _looks_english(clean_prompt) else "fr")
+            if language == "auto"
+            else ("en" if language == "en" else "fr")
+        )
+
+        # Recherche PDF optionnelle : ancre uniquement si similarité au-dessus du seuil
+        hits: list[RetrievedChunk] = []
+        all_docs = self.repo.list_documents()
+        if all_docs:
+            expanded, expansions = _expand_academic_query(clean_prompt)
+            raw_hits = self._hybrid_search(
+                query_text=expanded,
+                expansions=expansions,
+                top_k=4,
+                document_ids=document_ids,
+            )
+            min_th = self.effective_thresholds()[0]
+            hits = [c for c in raw_hits if c.similarity_score >= min_th]
+
+        if not hits and not allow_general_knowledge:
+            raise ValueError(
+                "Ce sujet n'apparaît pas dans vos PDF sélectionnés. Activez le mode Connaissances Générales pour l'enseigner librement."
+            )
+
+        grounding = "pdf_grounded" if hits else "general_knowledge"
+        source_titles = list(dict.fromkeys(c.document_title for c in hits))
+
+        try:
+            lesson = self.llm.generate_live_lesson(
+                clean_prompt,
+                hits,
+                conversation_history=conversation_history,
+                language=lang,
+            )
+            used_provider = self.llm.name
+        except Exception as exc:
+            logger.warning("Erreur LLM leçon live (%s), bascule leçon structurée hors-ligne.", exc)
+            fallback = ExtractiveGroundedLLMProvider()
+            lesson = fallback.generate_live_lesson(
+                clean_prompt,
+                hits,
+                conversation_history=conversation_history,
+                language=lang,
+            )
+            used_provider = fallback.name
+
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return {
+            "lesson_title": lesson["lesson_title"],
+            "subject": lesson["subject"],
+            "language": lesson.get("language", lang),
+            "grounding": grounding,
+            "source_titles": source_titles,
+            "scenes": lesson["scenes"],
+            "llm_provider": used_provider,
+            "latency_ms": latency_ms,
+        }
+
+    # --- Projection 3D de l'Espace Vectoriel Sémantique (Labo 3D WebGL) ---
+
+    def get_vector_space_3d(
+        self,
+        *,
+        document_ids: Optional[list[str]] = None,
+        query: Optional[str] = None,
+        max_points: int = 48,
+    ) -> dict[str, Any]:
+        """Projette les passages des cours (+ vecteur requête live) en 3D via SVD/PCA + similarité cosinus."""
+        start_time = time.perf_counter()
+        all_docs = self.repo.list_documents()
+        target_docs = (
+            [d for d in all_docs if d["id"] in set(document_ids)]
+            if document_ids
+            else all_docs
+        )
+        palette = ["#818CF8", "#38BDF8", "#34D399", "#F472B6", "#FBBF24", "#A78BFA"]
+        doc_colors = {d["id"]: palette[i % len(palette)] for i, d in enumerate(target_docs)}
+
+        collected: list[dict[str, Any]] = []
+        for doc in target_docs[:6]:
+            raw_chunks = self.vector_store.get_document_chunks(doc["id"])
+            substantive = [c for c in raw_chunks if not _is_stub_slide(c.get("text", ""))]
+            pool = substantive if substantive else raw_chunks
+            for c in pool:
+                collected.append(
+                    {
+                        "id": c["chunk_id"],
+                        "document_id": doc["id"],
+                        "document_title": doc["title"],
+                        "page_number": int(c["page_number"]),
+                        "text": str(c.get("text", "")),
+                        "color": doc_colors.get(doc["id"], "#818CF8"),
+                    }
+                )
+
+        total_chunks = len(collected)
+        if not collected:
+            return {
+                "points": [],
+                "query_text": query.strip() if query else None,
+                "total_chunks": 0,
+                "latency_ms": round((time.perf_counter() - start_time) * 1000, 2),
+            }
+
+        step = max(1, len(collected) // max_points)
+        sampled = collected[::step][:max_points]
+        texts = [item["text"][:600] for item in sampled]
+        mat = np.array(self.embeddings.embed_texts(texts), dtype=np.float32)
+
+        clean_query = (query or "").strip() or None
+        sims = np.zeros(len(sampled), dtype=np.float32)
+        q_vec_arr: Optional[np.ndarray] = None
+
+        if clean_query:
+            expanded_q, _ = _expand_academic_query(clean_query)
+            q_vec_arr = np.array(self._embed_query_cached(expanded_q), dtype=np.float32)
+            q_norm = float(np.linalg.norm(q_vec_arr)) or 1.0
+            row_norms = np.linalg.norm(mat, axis=1)
+            row_norms = np.where(row_norms > 1e-8, row_norms, 1.0)
+            sims = np.clip((mat @ q_vec_arr) / (row_norms * q_norm), 0.0, 1.0)
+            full_mat = np.vstack([mat, q_vec_arr.reshape(1, -1)])
+        else:
+            full_mat = mat
+
+        # Projection PCA 3D rapide par SVD centrée (pure NumPy)
+        centered = full_mat - full_mat.mean(axis=0, keepdims=True)
+        n_rows = centered.shape[0]
+        if n_rows >= 3 and np.linalg.norm(centered) > 1e-6:
+            u, s, _ = np.linalg.svd(centered, full_matrices=False)
+            k_dim = min(3, u.shape[1])
+            coords = u[:, :k_dim] * s[:k_dim]
+            if k_dim < 3:
+                coords = np.hstack([coords, np.zeros((n_rows, 3 - k_dim), dtype=np.float32)])
+        else:
+            angles = np.linspace(0, 2 * np.pi, max(1, n_rows), endpoint=False)
+            coords = np.column_stack([np.cos(angles), np.sin(angles) * 0.6, np.sin(angles * 2) * 0.5])
+
+        max_abs = float(np.max(np.abs(coords))) or 1.0
+        coords = (coords / max_abs) * 3.6
+
+        points: list[dict[str, Any]] = []
+        for idx, item in enumerate(sampled):
+            clean_txt = re.sub(r"\s+", " ", item["text"]).strip()
+            points.append(
+                {
+                    "id": item["id"],
+                    "label": f"{item['document_title'][:26]} · p.{item['page_number']}",
+                    "document_id": item["document_id"],
+                    "document_title": item["document_title"],
+                    "page_number": item["page_number"],
+                    "excerpt": clean_txt[:220] + ("…" if len(clean_txt) > 220 else ""),
+                    "x": round(float(coords[idx, 0]), 4),
+                    "y": round(float(coords[idx, 1]), 4),
+                    "z": round(float(coords[idx, 2]), 4),
+                    "similarity": round(float(sims[idx]), 4),
+                    "is_query": False,
+                    "color": item["color"],
+                }
+            )
+
+        if clean_query and q_vec_arr is not None:
+            q_coord = coords[-1]
+            points.append(
+                {
+                    "id": "__query__",
+                    "label": f"Requête : {clean_query[:38]}",
+                    "document_id": "__query__",
+                    "document_title": "Vecteur Requête",
+                    "page_number": 0,
+                    "excerpt": clean_query,
+                    "x": round(float(q_coord[0]), 4),
+                    "y": round(float(q_coord[1]), 4),
+                    "z": round(float(q_coord[2]), 4),
+                    "similarity": 1.0,
+                    "is_query": True,
+                    "color": "#FBBF24",
+                }
+            )
+
+        latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+        return {
+            "points": points,
+            "query_text": clean_query,
+            "total_chunks": total_chunks,
+            "latency_ms": latency_ms,
+        }
+
     # --- Nano Banana Visual Canvas (Infographies & Schémas) ---
 
     def generate_visual(
@@ -1459,27 +1752,22 @@ class RAGService:
         document_ids: Optional[list[str]] = None,
         style: str = "infographie",
     ) -> dict[str, Any]:
-        """Génère un visuel pédagogique (Nano Banana Gemini Image ou Vector Canvas SVG fallback)."""
+        """Génère un visuel pédagogique (Nano Banana Gemini Image ou SVG futuriste 1200x700)."""
         start_time = time.perf_counter()
         clean_topic = topic.strip()
         if len(clean_topic) < 2:
             raise ValueError("Le sujet du visuel doit contenir au moins 2 caractères.")
 
         expanded_topic, expansions = _expand_academic_query(clean_topic)
-        hits = self._hybrid_search(
+        raw_hits = self._hybrid_search(
             query_text=expanded_topic,
             expansions=expansions,
             top_k=5,
             document_ids=document_ids,
         )
-        all_docs = self.repo.list_documents()
-        target_docs = (
-            [d for d in all_docs if d["id"] in set(document_ids)]
-            if document_ids
-            else all_docs
-        )
-        if not hits and target_docs:
-            _, hits = self._sample_studio_chunks(document_ids=document_ids, max_total=4)
+        # Filtre strict de pertinence : ne jamais coller du texte PDF hors-sujet sur un sujet hors-corpus
+        min_th = self.effective_thresholds()[0]
+        hits = [c for c in raw_hits if c.similarity_score >= min_th]
 
         try:
             visual = self.llm.generate_visual(clean_topic, hits, style=style)
@@ -1488,7 +1776,7 @@ class RAGService:
             fallback = ExtractiveGroundedLLMProvider()
             visual = fallback.generate_visual(clean_topic, hits, style=style)
 
-        source_titles = list(dict.fromkeys([c.document_title for c in hits] or [d["title"] for d in target_docs[:3]]))
+        source_titles = list(dict.fromkeys(c.document_title for c in hits))
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
         return {
             "topic": clean_topic,

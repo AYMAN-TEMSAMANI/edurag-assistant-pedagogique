@@ -9,12 +9,16 @@ from typing import Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
+from pydantic import BaseModel, Field
 
+from src.ai.llm import ExtractiveGroundedLLMProvider, clean_text_for_speech
 from src.ai.pdf_parser import PDFExtractionError
 from src.api.dependencies import get_rag_service, verify_api_key
 from src.config import BASE_DIR, Settings, get_settings
 from src.models.schemas import (
+    AudioScriptRequest,
+    AudioScriptResponse,
     ConversationDetailResponse,
     ConversationSummary,
     DeleteDocumentResponse,
@@ -27,8 +31,13 @@ from src.models.schemas import (
     FlashcardsResponse,
     FormulasRequest,
     FormulasResponse,
+    FormulaItem,
     HealthResponse,
+    LiveLessonRequest,
+    LiveLessonResponse,
     LoadSamplesResponse,
+    MindmapRequest,
+    MindmapResponse,
     QuestionRequest,
     QuestionResponse,
     QuizRequest,
@@ -37,6 +46,9 @@ from src.models.schemas import (
     RecommendationResponse,
     SummaryRequest,
     SummaryResponse,
+    TTSRequest,
+    VectorSpaceRequest,
+    VectorSpaceResponse,
     VisualRequest,
     VisualResponse,
 )
@@ -48,6 +60,68 @@ from src.services.rag_service import (
 
 logger = logging.getLogger(__name__)
 FRONTEND_STUDIO_HTML = BASE_DIR / "frontend" / "edurag_notebook_studio.html"
+
+
+class StageControlSchema(BaseModel):
+    name: str
+    label: str
+    min: float
+    max: float
+    step: float
+    default: float
+    unit: str = ""
+
+
+class StageFormulaParamSchema(BaseModel):
+    symbol_latex: str
+    name: str
+    color: str = "#818CF8"
+    role: str = ""
+    effect_when_increased: str = ""
+
+
+class StageFormulaSchema(BaseModel):
+    title: str
+    formula_latex: str
+    intuitive_summary: str = ""
+    parameters: list[StageFormulaParamSchema] = Field(default_factory=list)
+
+
+class GenerateStageRequest(BaseModel):
+    topic: Optional[str] = Field(default=None, max_length=240)
+    document_ids: Optional[list[str]] = Field(default=None)
+    mode: str = Field(default="auto", pattern="^(3d|2d|auto)$")
+
+
+class GenerateStageResponse(BaseModel):
+    topic: str
+    title: str
+    subject_domain: str
+    render_mode: str = "3d"
+    description: str
+    formulas: list[StageFormulaSchema] = Field(default_factory=list)
+    controls: list[StageControlSchema] = Field(default_factory=list)
+    scene_code: str
+    source_titles: list[str] = Field(default_factory=list)
+    llm_provider: str
+    latency_ms: float
+
+
+class AdaptiveFormulasRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(default=None)
+    topic: Optional[str] = Field(default=None, max_length=240)
+
+
+class AdaptiveFormulaItem(FormulaItem):
+    svg_diagram: Optional[str] = None
+
+
+class AdaptiveFormulasResponse(BaseModel):
+    formulas: list[AdaptiveFormulaItem]
+    topic: Optional[str] = None
+    source_titles: list[str] = Field(default_factory=list)
+    llm_provider: str
+    latency_ms: float
 
 
 def create_app(
@@ -309,6 +383,7 @@ def create_app(
                 document_ids=payload.document_ids,
                 top_k=payload.top_k,
                 allow_general_knowledge=payload.allow_general_knowledge,
+                tutor_mode=payload.tutor_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -331,6 +406,7 @@ def create_app(
                 document_ids=payload.document_ids,
                 top_k=payload.top_k,
                 allow_general_knowledge=True,
+                tutor_mode=payload.tutor_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -396,20 +472,287 @@ def create_app(
         return VisualResponse(**result)
 
     @app.post(
+        "/studio/generate-stage",
+        response_model=GenerateStageResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_stage(
+        payload: GenerateStageRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> GenerateStageResponse:
+        """Génère une simulation 3D Three.js ou 2D adaptative, ses curseurs et ses formules pour N'IMPORTE QUEL sujet."""
+        t0 = time.perf_counter()
+        raw_topic = (payload.topic or "").strip()
+        docs = svc.repo.list_documents()
+        if payload.document_ids:
+            id_set = set(payload.document_ids)
+            selected_docs = [d for d in docs if d["id"] in id_set]
+        else:
+            selected_docs = docs
+
+        topic = raw_topic
+        if not topic:
+            if selected_docs:
+                topic = selected_docs[0].get("title") or selected_docs[0].get("filename") or "Synthèse du cours"
+            else:
+                topic = "Relativité Générale & Courbure de l'Espace-Temps"
+
+        # Contexte PDF pertinent UNIQUEMENT si les passages correspondent réellement au sujet (zéro pollution)
+        relevant_hits = []
+        if selected_docs:
+            try:
+                min_th, _ = svc.effective_thresholds()
+                hits = svc._hybrid_search(
+                    query_text=topic,
+                    expansions=[],
+                    top_k=4,
+                    document_ids=payload.document_ids,
+                )
+                relevant_hits = [h for h in hits if h.similarity_score >= min_th]
+            except Exception as exc:
+                logger.warning("Recherche contexte /studio/generate-stage ignorée : %s", exc)
+
+        provider_name = svc.llm.name
+        try:
+            stage = svc.llm.generate_stage(topic=topic, contexts=relevant_hits, mode=payload.mode)
+        except Exception as exc:
+            logger.warning("Fallback generate_stage (%s) : %s", topic, exc)
+            stage = ExtractiveGroundedLLMProvider().generate_stage(
+                topic=topic, contexts=relevant_hits, mode=payload.mode
+            )
+            provider_name = "extractive-fallback"
+
+        source_titles = list(dict.fromkeys(h.document_title for h in relevant_hits))
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+        return GenerateStageResponse(
+            topic=stage.get("topic") or topic,
+            title=stage.get("title") or topic,
+            subject_domain=stage.get("subject_domain") or "Sciences",
+            render_mode=stage.get("render_mode") or ("2d" if payload.mode == "2d" else "3d"),
+            description=stage.get("description") or "",
+            formulas=stage.get("formulas") or [],
+            controls=stage.get("controls") or [],
+            scene_code=stage.get("scene_code") or "",
+            source_titles=source_titles,
+            llm_provider=provider_name,
+            latency_ms=latency_ms,
+        )
+
+    @app.post(
         "/studio/formulas",
-        response_model=FormulasResponse,
+        response_model=AdaptiveFormulasResponse,
         tags=["Assistant RAG"],
         dependencies=[Depends(verify_api_key)],
     )
     def generate_studio_formulas(
-        payload: FormulasRequest, svc: RAGService = Depends(get_rag_service)
-    ) -> FormulasResponse:
-        """Extrait les formules mathématiques clés des PDF avec anatomie colorée des paramètres et dessin live."""
+        payload: AdaptiveFormulasRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> AdaptiveFormulasResponse:
+        """Extrait/génère des formules 100% adaptées au PDF actif OU au sujet exact (anatomie + SVG custom)."""
+        t0 = time.perf_counter()
+        topic = (payload.topic or "").strip() or None
+        docs = svc.repo.list_documents()
+        if payload.document_ids:
+            id_set = set(payload.document_ids)
+            docs = [d for d in docs if d["id"] in id_set]
+
+        selected_chunks = []
+        if topic:
+            if docs:
+                try:
+                    min_th, _ = svc.effective_thresholds()
+                    hits = svc._hybrid_search(
+                        query_text=topic,
+                        expansions=[],
+                        top_k=6,
+                        document_ids=payload.document_ids,
+                    )
+                    selected_chunks = [h for h in hits if h.similarity_score >= min_th]
+                except Exception as exc:
+                    logger.warning("Recherche /studio/formulas par sujet ignorée : %s", exc)
+        else:
+            if not docs:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Importez au moins un support PDF ou saisissez un sujet pour générer les formules.",
+                )
+            from src.ai.llm import RetrievedChunk
+
+            for doc in docs[:4]:
+                doc_chunks = svc.vector_store.get_document_chunks(doc["id"])
+                scored = sorted(
+                    doc_chunks,
+                    key=lambda c: (
+                        sum(
+                            1
+                            for tok in ("=", "\\", "$", "∑", "∫", "β", "σ", "α", "ln", "exp", "cos", "recall", "formule", "équation", "théorème")
+                            if tok in (c.get("text") or "").lower()
+                        ),
+                        len(c.get("text") or ""),
+                    ),
+                    reverse=True,
+                )
+                for c in scored[:3]:
+                    selected_chunks.append(
+                        RetrievedChunk(
+                            chunk_id=c["chunk_id"],
+                            document_id=doc["id"],
+                            document_title=doc["title"],
+                            course_name=doc["course_name"],
+                            page_number=int(c["page_number"]),
+                            chunk_index=int(c["chunk_index"]),
+                            text=c.get("text", ""),
+                            similarity_score=0.9,
+                            ocr_used=bool(c.get("ocr_used", False)),
+                        )
+                    )
+
+        provider_name = svc.llm.name
         try:
-            result = svc.generate_formulas(document_ids=payload.document_ids)
+            formulas = svc.llm.generate_formulas(selected_chunks, topic=topic)
+        except Exception as exc:
+            logger.warning("Fallback /studio/formulas : %s", exc)
+            formulas = ExtractiveGroundedLLMProvider().generate_formulas(selected_chunks, topic=topic)
+            provider_name = "extractive-fallback"
+
+        source_titles = list(dict.fromkeys(c.document_title for c in selected_chunks))
+        latency_ms = round((time.perf_counter() - t0) * 1000, 1)
+        return AdaptiveFormulasResponse(
+            formulas=[AdaptiveFormulaItem(**f) for f in formulas],
+            topic=topic,
+            source_titles=source_titles,
+            llm_provider=provider_name,
+            latency_ms=latency_ms,
+        )
+
+    @app.post(
+        "/studio/mindmap",
+        response_model=MindmapResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_mindmap(
+        payload: MindmapRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> MindmapResponse:
+        """Génère un graphe de connaissances interactif (nœuds, formules, arêtes prérequis) depuis les PDF."""
+        try:
+            result = svc.generate_mindmap(document_ids=payload.document_ids)
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-        return FormulasResponse(**result)
+        return MindmapResponse(**result)
+
+    @app.post(
+        "/studio/audio-script",
+        response_model=AudioScriptResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_audio_script(
+        payload: AudioScriptRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> AudioScriptResponse:
+        """Génère un script de podcast pédagogique IA à deux animateurs (Host A & Host B)."""
+        try:
+            result = svc.generate_audio_script(
+                document_ids=payload.document_ids, language=payload.language
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return AudioScriptResponse(**result)
+
+    @app.post(
+        "/studio/vector-space",
+        response_model=VectorSpaceResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def get_studio_vector_space(
+        payload: VectorSpaceRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> VectorSpaceResponse:
+        """Projette les embeddings des passages (+ requête live) en 3D pour le Labo WebGL Three.js."""
+        try:
+            result = svc.get_vector_space_3d(
+                document_ids=payload.document_ids,
+                query=payload.query,
+                max_points=payload.max_points,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return VectorSpaceResponse(**result)
+
+    @app.post(
+        "/studio/live-lesson",
+        response_model=LiveLessonResponse,
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    def generate_studio_live_lesson(
+        payload: LiveLessonRequest, svc: RAGService = Depends(get_rag_service)
+    ) -> LiveLessonResponse:
+        """Génère une leçon interactive multi-scènes (narration + simulations 60fps / courbes / timelines) sur n'importe quel sujet."""
+        try:
+            result = svc.generate_live_lesson(
+                prompt=payload.prompt,
+                conversation_history=payload.conversation_history,
+                document_ids=payload.document_ids,
+                allow_general_knowledge=payload.allow_general_knowledge,
+                language=payload.language,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+        return LiveLessonResponse(**result)
+
+    @app.post(
+        "/studio/tts",
+        tags=["Assistant RAG"],
+        dependencies=[Depends(verify_api_key)],
+    )
+    async def synthesize_studio_tts(payload: TTSRequest) -> Response:
+        """Synthétise une voix neurale chaleureuse (MP3) via edge-tts après nettoyage Markdown/LaTeX."""
+        spoken = clean_text_for_speech(payload.text, lang=payload.lang)
+        if not spoken:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Le texte à synthétiser est vide après nettoyage.",
+            )
+
+        voice_map = {
+            ("fr", "professor"): "fr-FR-HenriNeural",
+            ("fr", "host_a"): "fr-FR-HenriNeural",
+            ("fr", "host_b"): "fr-FR-DeniseNeural",
+            ("en", "professor"): "en-US-AndrewMultilingualNeural",
+            ("en", "host_a"): "en-US-AndrewMultilingualNeural",
+            ("en", "host_b"): "en-US-AvaMultilingualNeural",
+        }
+        voice = voice_map.get((payload.lang, payload.voice_role), "fr-FR-HenriNeural")
+        rate_pct = int(round((payload.rate - 1.0) * 100))
+        rate_str = f"{rate_pct:+d}%"
+
+        try:
+            import edge_tts
+
+            communicate = edge_tts.Communicate(spoken, voice=voice, rate=rate_str)
+            audio_parts: list[bytes] = []
+            async for chunk in communicate.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    audio_parts.append(chunk["data"])
+            audio_bytes = b"".join(audio_parts)
+            if not audio_bytes:
+                raise RuntimeError("Flux audio neural vide retourné par edge-tts.")
+            return Response(
+                content=audio_bytes,
+                media_type="audio/mpeg",
+                headers={
+                    "X-TTS-Voice": voice,
+                    "Cache-Control": "no-store",
+                },
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning("Synthèse neurale edge-tts indisponible (%s) : %s", voice, exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=f"Synthèse neurale indisponible : {exc}",
+            ) from exc
 
     @app.post(
         "/summaries",

@@ -90,6 +90,10 @@ class QuestionRequest(BaseModel):
         default=False,
         description="Opt-in explicite autorisant le tuteur IA à répondre hors-support avec ses connaissances générales.",
     )
+    tutor_mode: Literal["direct", "socratic"] = Field(
+        default="direct",
+        description="Style pédagogique : direct (réponse complète) ou socratic (guidage socratique étape par étape).",
+    )
 
 
 class QuestionResponse(BaseModel):
@@ -105,6 +109,7 @@ class QuestionResponse(BaseModel):
     knowledge_source: Literal[
         "rag_grounded", "general_ai_opt_in", "direct_chat", "catalog", "refusal"
     ] = "rag_grounded"
+    tutor_mode: Literal["direct", "socratic"] = "direct"
     sources: list[SourcePassage]
     latency_ms: float
     llm_provider: str
@@ -221,9 +226,18 @@ class FormulasResponse(BaseModel):
 class VisualRequest(BaseModel):
     topic: str = Field(..., min_length=2, max_length=1500, description="Sujet ou prompt du visuel pédagogique.")
     document_ids: Optional[list[str]] = Field(default=None, description="Supports PDF de référence.")
-    style: Literal["infographie", "schema_architecture", "mindmap", "fiche_formules"] = Field(
-        default="infographie",
-        description="Style visuel souhaité.",
+    style: Literal[
+        "editorial_3d",
+        "schema_scientifique",
+        "minimaliste_apple",
+        "vector_svg",
+        "infographie",
+        "schema_architecture",
+        "mindmap",
+        "fiche_formules",
+    ] = Field(
+        default="editorial_3d",
+        description="Style visuel : editorial_3d, schema_scientifique, minimaliste_apple, vector_svg (ou aliases rétrocompatibles).",
     )
 
 
@@ -235,6 +249,171 @@ class VisualResponse(BaseModel):
     caption: str
     engine_label: str
     source_titles: list[str]
+    latency_ms: float
+
+
+class MindmapRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Supports PDF utilisés pour construire le graphe de connaissances.",
+    )
+
+
+class MindmapNode(BaseModel):
+    id: str
+    label: str
+    category: str = "Concept"
+    summary: str
+    formula_latex: Optional[str] = None
+    source_page: Optional[str] = None
+    level: int = Field(default=1, ge=0, le=3)
+    color: str = "#818CF8"
+
+
+class MindmapEdge(BaseModel):
+    source: str
+    target: str
+    relation: str = "relie"
+
+
+class MindmapResponse(BaseModel):
+    title: str
+    nodes: list[MindmapNode]
+    edges: list[MindmapEdge]
+    source_titles: list[str]
+    llm_provider: str
+    latency_ms: float
+
+
+class AudioScriptRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Supports PDF utilisés pour générer le podcast pédagogique à 2 animateurs.",
+    )
+    language: Literal["fr", "en"] = Field(
+        default="fr",
+        description="Langue du script audio (fr ou en).",
+    )
+
+
+class AudioTurn(BaseModel):
+    speaker: Literal["Host A", "Host B"]
+    name: str
+    text: str
+
+
+class AudioScriptResponse(BaseModel):
+    title: str
+    subtitle: str
+    turns: list[AudioTurn]
+    estimated_seconds: int
+    source_titles: list[str]
+    llm_provider: str
+    latency_ms: float
+
+
+class VectorSpaceRequest(BaseModel):
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Filtrer la projection 3D sur certains documents.",
+    )
+    query: Optional[str] = Field(
+        default=None,
+        max_length=500,
+        description="Requête optionnelle à projeter dans l'espace vectoriel 3D.",
+    )
+    max_points: int = Field(default=48, ge=4, le=120)
+
+
+class VectorSpacePoint(BaseModel):
+    id: str
+    label: str
+    document_id: str
+    document_title: str
+    page_number: int
+    excerpt: str
+    x: float
+    y: float
+    z: float
+    similarity: float = Field(default=0.0, ge=0.0, le=1.0)
+    is_query: bool = False
+    color: str = "#818CF8"
+
+
+class VectorSpaceResponse(BaseModel):
+    points: list[VectorSpacePoint]
+    query_text: Optional[str] = None
+    total_chunks: int
+    latency_ms: float
+
+
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=3500, description="Texte à synthétiser en audio neural.")
+    lang: Literal["fr", "en"] = Field(default="fr", description="Langue de synthèse vocale (fr ou en).")
+    voice_role: Literal["professor", "host_a", "host_b"] = Field(
+        default="professor",
+        description="Personnalité vocale : professor, host_a (Alex) ou host_b (Maya).",
+    )
+    rate: float = Field(default=1.0, ge=0.75, le=1.6, description="Vitesse de diction (0.75 à 1.6).")
+
+
+class LiveLessonRequest(BaseModel):
+    prompt: str = Field(..., min_length=2, max_length=1500, description="Question ou sujet parlé/écrit pour le Professeur IA Live.")
+    conversation_history: Optional[list[dict[str, str]]] = Field(
+        default=None,
+        description="Historique récent de la session vocale live.",
+    )
+    document_ids: Optional[list[str]] = Field(
+        default=None,
+        description="Supports PDF optionnels pour ancrer la leçon si pertinent.",
+    )
+    allow_general_knowledge: bool = Field(
+        default=True,
+        description="Autorise le Professeur Live à enseigner n'importe quelle discipline (Maths, Physique, Histoire, Littérature, Info, Bio).",
+    )
+    language: Literal["fr", "en", "auto"] = Field(
+        default="auto",
+        description="Langue souhaitée (auto détecte la langue de la question).",
+    )
+
+
+class LiveLessonStage(BaseModel):
+    kind: Literal[
+        "math_curve",
+        "3d_surface",
+        "physics_sim",
+        "history_timeline",
+        "literature_stage",
+        "concept_flow",
+    ] = "concept_flow"
+    preset: Optional[str] = None
+    title: Optional[str] = None
+    subtitle: Optional[str] = None
+    params: dict = Field(default_factory=dict)
+    items: list[dict] = Field(default_factory=list)
+    quote: Optional[str] = None
+    author: Optional[str] = None
+    work: Optional[str] = None
+    active_index: int = 0
+
+
+class LiveLessonScene(BaseModel):
+    id: str = "beat_1"
+    title: str
+    spoken_text: str
+    key_points: list[str] = Field(default_factory=list)
+    formula_latex: Optional[str] = None
+    stage: LiveLessonStage
+
+
+class LiveLessonResponse(BaseModel):
+    lesson_title: str
+    subject: str
+    language: Literal["fr", "en"] = "fr"
+    grounding: Literal["pdf_grounded", "general_knowledge"] = "general_knowledge"
+    source_titles: list[str] = Field(default_factory=list)
+    scenes: list[LiveLessonScene]
+    llm_provider: str
     latency_ms: float
 
 

@@ -14,8 +14,9 @@ scikit-learn>=1.5.0
 numpy>=1.26.0
 requests>=2.32.0
 
-# Interface Interactive
+# Interface Interactive & Voix Neurale
 streamlit>=1.38.0
+edge-tts>=6.1.12
 
 # Évaluation, Génération PDF & Tests
 reportlab>=4.2.0
