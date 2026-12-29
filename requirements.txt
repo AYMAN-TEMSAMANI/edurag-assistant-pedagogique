@@ -23,3 +23,10 @@ reportlab>=4.2.0
 matplotlib>=3.9.0
 httpx>=0.23.3
 pytest>=8.3.0
+PyYAML>=6.0.0
+
+# MLOps & Fine-tuning LoRA (optionnels pour l'API seule, requis pour training/ & DVC/MLflow)
+mlflow>=2.16.0
+dvc>=3.55.0
+transformers>=4.45.0
+peft>=0.13.0

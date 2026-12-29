@@ -2,9 +2,9 @@ name: EduRAG CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, rabab]
   pull_request:
-    branches: [main]
+    branches: [main, rabab]
   workflow_dispatch:
 
 jobs:

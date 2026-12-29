@@ -845,6 +845,18 @@
     </div>
 
     <div class="flex items-center gap-1.5 shrink-0">
+      <!-- Dual-Mode Approach Switcher (Cloud Gemini vs Local Fine-tuné Qwen2.5-1.5B / Ollama) -->
+      <div id="approachSwitcher" class="inline-flex items-center p-0.5 rounded-lg hairline text-[11px] font-semibold" style="background-color: var(--bg-panel);" role="group" aria-label="Approche LLM Dual-Mode">
+        <button id="btnModeGemini" type="button" data-llm-mode="gemini" class="inline-flex items-center gap-1 px-2 py-1 rounded-md transition-all cursor-pointer" title="Approche 1 : Cloud Gemini API (Vision OCR, Nano Banana, Studio)">
+          <span>☁️</span>
+          <span class="hidden md:inline">Cloud</span>
+        </button>
+        <button id="btnModeLocal" type="button" data-llm-mode="local" class="inline-flex items-center gap-1 px-2 py-1 rounded-md transition-all cursor-pointer" title="Approche 2 : Local Fine-tuné Qwen2.5-1.5B (LoRA / Ollama)">
+          <span>💻</span>
+          <span class="hidden md:inline">Local</span>
+        </button>
+      </div>
+
       <!-- Spotlight Command Palette Trigger -->
       <button id="btnOpenCmd" type="button" class="hidden md:inline-flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-xs hairline interactive" style="background-color: var(--bg-panel); color: var(--text-muted);" title="Palette de commandes (Ctrl+K / Cmd+K)">
         <i data-lucide="search" class="w-3.5 h-3.5"></i>
@@ -1847,6 +1859,10 @@
       apiBaseUrl: IS_HTTP_ORIGIN ? window.location.origin : '',
       apiKey: '',
       health: null,
+      approaches: null,
+      llmMode: (function () {
+        try { return localStorage.getItem('edurag_llm_mode') === 'local' ? 'local' : 'gemini'; } catch (_) { return 'gemini'; }
+      })(),
       sourceFilter: '',
       sources: JSON.parse(JSON.stringify(INITIAL_SOURCES)),
       conversations: [],
@@ -2396,6 +2412,64 @@
           }
         }
       } catch (_) {}
+      await fetchModelApproaches();
+    }
+
+    async function fetchModelApproaches() {
+      if (!state.apiBaseUrl) {
+        updateApproachSwitcherUI();
+        return;
+      }
+      try {
+        const resp = await fetch(`${state.apiBaseUrl}/models/approaches`);
+        if (resp.ok) {
+          state.approaches = await resp.json();
+        }
+      } catch (_) {}
+      updateApproachSwitcherUI();
+    }
+
+    function setLlmMode(mode, notify = true) {
+      const next = mode === 'local' ? 'local' : 'gemini';
+      state.llmMode = next;
+      try { localStorage.setItem('edurag_llm_mode', next); } catch (_) {}
+      updateApproachSwitcherUI();
+      if (notify) {
+        const appInfo = state.approaches?.approaches?.find((a) => a.id === next);
+        if (next === 'local') {
+          const modelName = appInfo?.model || 'edurag-local (Qwen2.5-1.5B)';
+          showToast(
+            appInfo && !appInfo.available
+              ? `Mode Local (${modelName}) activé — Ollama non détecté (bascule extractive auto)`
+              : `Approche 💻 Local Fine-tuné (${modelName}) activée`,
+            appInfo && !appInfo.available ? 'warning' : 'success'
+          );
+        } else {
+          const modelName = appInfo?.model || 'Gemini API';
+          showToast(`Approche ☁️ Cloud (${modelName}) activée`, 'success');
+        }
+      }
+    }
+
+    function updateApproachSwitcherUI() {
+      const btnGem = document.getElementById('btnModeGemini');
+      const btnLoc = document.getElementById('btnModeLocal');
+      if (!btnGem || !btnLoc) return;
+      const isLocal = state.llmMode === 'local';
+      btnGem.className = `inline-flex items-center gap-1 px-2 py-1 rounded-md transition-all cursor-pointer ${
+        !isLocal ? 'bg-indigo-600 text-white shadow-sm' : 'opacity-70 hover:opacity-100'
+      }`;
+      btnLoc.className = `inline-flex items-center gap-1 px-2 py-1 rounded-md transition-all cursor-pointer ${
+        isLocal ? 'bg-emerald-600 text-white shadow-sm' : 'opacity-70 hover:opacity-100'
+      }`;
+      const gemInfo = state.approaches?.approaches?.find((a) => a.id === 'gemini');
+      const locInfo = state.approaches?.approaches?.find((a) => a.id === 'local');
+      if (gemInfo) {
+        btnGem.title = `${gemInfo.label} (${gemInfo.available ? 'Disponible' : 'Hors-ligne'}) — ${gemInfo.details}`;
+      }
+      if (locInfo) {
+        btnLoc.title = `${locInfo.label} (${locInfo.available ? 'Ollama Prêt' : 'Ollama non démarré'}) — ${locInfo.details}`;
+      }
     }
 
     async function fetchLiveConversations() {
@@ -2500,7 +2574,8 @@
             document_ids: selectedIds.length ? selectedIds : null,
             top_k: topK,
             allow_general_knowledge: Boolean(allowGeneralKnowledge),
-            tutor_mode: state.tutorMode || 'direct'
+            tutor_mode: state.tutorMode || 'direct',
+            llm_mode: state.llmMode || 'gemini'
           })
         });
         if (!resp.ok) {
@@ -2745,9 +2820,9 @@
                 </div>
 
                 <div class="p-2.5 rounded-lg hairline" style="background-color: var(--bg-panel);">
-                  <div class="text-[10px] uppercase tracking-wider font-medium" style="color: var(--text-muted);">Modèle LLM · Confiance</div>
+                  <div class="text-[10px] uppercase tracking-wider font-medium" style="color: var(--text-muted);">Modèle LLM · Latence · Confiance</div>
                   <div class="mt-1 font-semibold truncate" title="${escapeHtml(msg.llm_provider || '')}">
-                    ${escapeHtml(formatModelLabel(msg.llm_provider))} <span style="color: var(--text-muted);">(${confPct}%)</span>
+                    ${escapeHtml(formatModelLabel(msg.llm_provider))} <span style="color: var(--text-muted);">· ${msg.latency_ms != null ? (msg.latency_ms >= 1000 ? (msg.latency_ms / 1000).toFixed(2) + 's' : Math.round(msg.latency_ms) + ' ms') : '—'} · ${confPct}%</span>
                   </div>
                 </div>
               </div>
@@ -3774,7 +3849,11 @@
         const resp = await fetch(`${state.apiBaseUrl}/flashcards`, {
           method: 'POST',
           headers: apiHeaders(),
-          body: JSON.stringify({ document_ids: selected.map((s) => s.id), num_cards: 8 })
+          body: JSON.stringify({
+            document_ids: selected.map((s) => s.id),
+            num_cards: 8,
+            llm_mode: state.llmMode || 'gemini'
+          })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, 'Échec génération Study Deck'));
         const data = await resp.json();
@@ -4617,7 +4696,8 @@
           body: JSON.stringify({
             document_ids: selected.map((s) => s.id),
             num_questions: 5,
-            difficulty: state.quizDifficulty || 'examen'
+            difficulty: state.quizDifficulty || 'examen',
+            llm_mode: state.llmMode || 'gemini'
           })
         });
         if (!resp.ok) throw new Error(await extractApiError(resp, 'Échec de la génération du quiz'));
@@ -8666,7 +8746,13 @@ blockquote{border-left:3px solid #818CF8;padding-left:14px;color:#A1A1AA;} ul{pa
         if (state.apiBaseUrl) {
           try {
             const resp = await fetch(`${state.apiBaseUrl}/summaries`, {
-              method: 'POST', headers: apiHeaders(), body: JSON.stringify({ document_id: docId, detail_level: level })
+              method: 'POST',
+              headers: apiHeaders(),
+              body: JSON.stringify({
+                document_id: docId,
+                detail_level: level,
+                llm_mode: state.llmMode || 'gemini'
+              })
             });
             if (!resp.ok) throw new Error(await extractApiError(resp, 'Échec de la génération du résumé'));
             const d = await resp.json();
@@ -9122,6 +9208,9 @@ blockquote{border-left:3px solid #818CF8;padding-left:14px;color:#A1A1AA;} ul{pa
     updateMasteryRingUI();
     initSpecularTilt();
     setTutorMode('direct');
+    updateApproachSwitcherUI();
+    document.getElementById('btnModeGemini')?.addEventListener('click', () => setLlmMode('gemini', true));
+    document.getElementById('btnModeLocal')?.addEventListener('click', () => setLlmMode('local', true));
     window.addEventListener('resize', () => {
       activeCurveControllers.forEach((c) => c.draw());
       if (!document.getElementById('mindmapModal').classList.contains('hidden')) drawMindmapCanvas();

@@ -3030,7 +3030,7 @@ class OllamaLLMProvider(LLMProvider):
                 "options": {"temperature": self.temperature, "num_predict": max_tokens},
                 "messages": messages,
             },
-            timeout=self.timeout,
+            timeout=(3, self.timeout),
         )
         resp.raise_for_status()
         return resp.json()["message"]["content"].strip()
@@ -3503,3 +3503,78 @@ def create_llm_provider(settings: Settings) -> LLMProvider:
         "Aucune clé API LLM configurée : activation du synthétiseur extractif sourcé hors-ligne."
     )
     return ExtractiveGroundedLLMProvider()
+
+
+def check_ollama_availability(
+    base_url: str,
+    preferred_models: Optional[list[str]] = None,
+    timeout: float = 1.5,
+) -> dict[str, Any]:
+    """Vérifie rapidement si le serveur Ollama local répond et quels modèles sont présents."""
+    url = base_url.rstrip("/")
+    preferred = [m for m in (preferred_models or []) if m]
+    try:
+        resp = requests.get(f"{url}/api/tags", timeout=timeout)
+        resp.raise_for_status()
+        raw_models = resp.json().get("models") or []
+        installed = [str(m.get("name", "")).strip() for m in raw_models if m.get("name")]
+        matched: Optional[str] = None
+        for pref in preferred:
+            for inst in installed:
+                if inst == pref or inst.startswith(f"{pref}:") or inst.split(":")[0] == pref:
+                    matched = inst
+                    break
+            if matched:
+                break
+        return {
+            "reachable": True,
+            "installed_models": installed,
+            "matched_model": matched,
+        }
+    except Exception as exc:
+        return {
+            "reachable": False,
+            "installed_models": [],
+            "matched_model": None,
+            "error": str(exc),
+        }
+
+
+def create_llm_provider_for_approach(
+    settings: Settings,
+    approach: Optional[str],
+    default_provider: Optional[LLMProvider] = None,
+) -> LLMProvider:
+    """Résout le fournisseur LLM pour l'architecture Dual-Mode ('gemini' vs 'local')."""
+    if not approach:
+        return default_provider or create_llm_provider(settings)
+
+    mode = approach.strip().lower()
+    if mode == "gemini":
+        if settings.gemini_api_key:
+            return GeminiLLMProvider(
+                api_key=settings.gemini_api_key,
+                model=settings.gemini_model,
+                temperature=settings.llm_temperature,
+                timeout=settings.llm_timeout_seconds,
+            )
+        if default_provider is not None and default_provider.name.startswith("gemini:"):
+            return default_provider
+        logger.info("Mode 'gemini' demandé sans GEMINI_API_KEY : bascule extractive hors-ligne.")
+        return ExtractiveGroundedLLMProvider()
+
+    if mode == "local":
+        status = check_ollama_availability(
+            settings.ollama_base_url,
+            preferred_models=[settings.ollama_local_model, settings.ollama_base_model],
+            timeout=1.2,
+        )
+        chosen_model = status.get("matched_model") or settings.ollama_local_model
+        return OllamaLLMProvider(
+            base_url=settings.ollama_base_url,
+            model=chosen_model,
+            temperature=settings.llm_temperature,
+            timeout=max(settings.llm_timeout_seconds, 90),
+        )
+
+    return default_provider or create_llm_provider(settings)

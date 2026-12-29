@@ -1,0 +1,49 @@
+stages:
+  prepare_data:
+    cmd: python training/prepare_dataset.py --params params.yaml
+    deps:
+      - training/prepare_dataset.py
+      - data/sample_courses
+      - evaluation/eval_dataset.json
+    params:
+      - prepare_data
+    outs:
+      - data/training/train.jsonl
+      - data/training/val.jsonl
+      - data/training/test.jsonl
+    metrics:
+      - data/training/dataset_stats.json:
+          cache: false
+
+  train:
+    cmd: python training/train_lora.py --params params.yaml
+    deps:
+      - training/train_lora.py
+      - data/training/train.jsonl
+      - data/training/val.jsonl
+    params:
+      - train
+      - mlflow
+    outs:
+      - models/edurag-qwen2.5-1.5b-lora/adapter_config.json
+      - models/edurag-qwen2.5-1.5b-lora/loss_history.json
+    metrics:
+      - models/edurag-qwen2.5-1.5b-lora/training_metrics.json:
+          cache: false
+
+  evaluate:
+    cmd: python evaluation/benchmark_approaches.py --params params.yaml
+    deps:
+      - evaluation/benchmark_approaches.py
+      - evaluation/eval_dataset.json
+      - data/sample_courses
+      - models/edurag-qwen2.5-1.5b-lora/adapter_config.json
+    params:
+      - evaluate
+      - mlflow
+    outs:
+      - evaluation/reports/benchmark_approaches.md
+      - evaluation/reports/benchmark_approaches.png
+    metrics:
+      - evaluation/reports/benchmark_approaches.json:
+          cache: false

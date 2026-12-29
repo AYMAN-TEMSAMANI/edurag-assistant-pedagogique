@@ -1,0 +1,392 @@
+{
+  "timestamp_utc": "2026-12-29T14:01:20.296855+00:00",
+  "dataset": "evaluation/eval_dataset.json",
+  "total_questions": 12,
+  "embedding_provider": "tfidf",
+  "approaches": [
+    {
+      "approach_id": "gemini_api",
+      "label": "Approche 1 : Gemini API (Cloud)",
+      "provider_name": "extractive_grounded_offline",
+      "execution_mode": "offline_fallback",
+      "metrics": {
+        "semantic_cosine_similarity": 0.6401,
+        "rouge_l_f1": 0.5684,
+        "keyword_coverage": 0.8519,
+        "citation_grounding_rate": 1,
+        "out_of_corpus_refusal_rate": 1,
+        "mean_latency_s": 0.0814,
+        "model_size_gb": 0.0
+      },
+      "details": [
+        {
+          "id": "Q01",
+          "in_corpus": true,
+          "semantic_cosine": 0.4246,
+          "rouge_l": 0.3514,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0507
+        },
+        {
+          "id": "Q02",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 0.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.134
+        },
+        {
+          "id": "Q03",
+          "in_corpus": true,
+          "semantic_cosine": 0.5761,
+          "rouge_l": 0.4734,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.0381
+        },
+        {
+          "id": "Q04",
+          "in_corpus": true,
+          "semantic_cosine": 0.5068,
+          "rouge_l": 0.4049,
+          "keyword_coverage": 0.667,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0413
+        },
+        {
+          "id": "Q05",
+          "in_corpus": true,
+          "semantic_cosine": 0.3893,
+          "rouge_l": 0.3824,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0346
+        },
+        {
+          "id": "Q06",
+          "in_corpus": true,
+          "semantic_cosine": 0.795,
+          "rouge_l": 0.7957,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0673
+        },
+        {
+          "id": "Q07",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0401
+        },
+        {
+          "id": "Q08",
+          "in_corpus": true,
+          "semantic_cosine": 0.6499,
+          "rouge_l": 0.4118,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0378
+        },
+        {
+          "id": "Q09",
+          "in_corpus": true,
+          "semantic_cosine": 0.7776,
+          "rouge_l": 0.7901,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0499
+        },
+        {
+          "id": "Q10",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.3777
+        },
+        {
+          "id": "Q11",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0645
+        },
+        {
+          "id": "Q12",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0413
+        }
+      ]
+    },
+    {
+      "approach_id": "qwen2_5_1_5b_base",
+      "label": "Approche 2a : Qwen2.5-1.5B base (Ollama)",
+      "provider_name": "extractive_grounded_offline",
+      "execution_mode": "offline_fallback",
+      "metrics": {
+        "semantic_cosine_similarity": 0.6401,
+        "rouge_l_f1": 0.5684,
+        "keyword_coverage": 0.8519,
+        "citation_grounding_rate": 1,
+        "out_of_corpus_refusal_rate": 1,
+        "mean_latency_s": 0.0543,
+        "model_size_gb": 0.98
+      },
+      "details": [
+        {
+          "id": "Q01",
+          "in_corpus": true,
+          "semantic_cosine": 0.4246,
+          "rouge_l": 0.3514,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0263
+        },
+        {
+          "id": "Q02",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 0.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.0325
+        },
+        {
+          "id": "Q03",
+          "in_corpus": true,
+          "semantic_cosine": 0.5761,
+          "rouge_l": 0.4734,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.0332
+        },
+        {
+          "id": "Q04",
+          "in_corpus": true,
+          "semantic_cosine": 0.5068,
+          "rouge_l": 0.4049,
+          "keyword_coverage": 0.667,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0445
+        },
+        {
+          "id": "Q05",
+          "in_corpus": true,
+          "semantic_cosine": 0.3893,
+          "rouge_l": 0.3824,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0507
+        },
+        {
+          "id": "Q06",
+          "in_corpus": true,
+          "semantic_cosine": 0.795,
+          "rouge_l": 0.7957,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0387
+        },
+        {
+          "id": "Q07",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.1078
+        },
+        {
+          "id": "Q08",
+          "in_corpus": true,
+          "semantic_cosine": 0.6499,
+          "rouge_l": 0.4118,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.1744
+        },
+        {
+          "id": "Q09",
+          "in_corpus": true,
+          "semantic_cosine": 0.7776,
+          "rouge_l": 0.7901,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0285
+        },
+        {
+          "id": "Q10",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0362
+        },
+        {
+          "id": "Q11",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0373
+        },
+        {
+          "id": "Q12",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0419
+        }
+      ]
+    },
+    {
+      "approach_id": "qwen2_5_1_5b_finetuned",
+      "label": "Approche 2b : Qwen2.5-1.5B LoRA (edurag-local)",
+      "provider_name": "extractive_grounded_offline",
+      "execution_mode": "offline_fallback",
+      "metrics": {
+        "semantic_cosine_similarity": 0.6401,
+        "rouge_l_f1": 0.5684,
+        "keyword_coverage": 0.8519,
+        "citation_grounding_rate": 1,
+        "out_of_corpus_refusal_rate": 1,
+        "mean_latency_s": 0.0801,
+        "model_size_gb": 1.01
+      },
+      "details": [
+        {
+          "id": "Q01",
+          "in_corpus": true,
+          "semantic_cosine": 0.4246,
+          "rouge_l": 0.3514,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0326
+        },
+        {
+          "id": "Q02",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 0.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.0319
+        },
+        {
+          "id": "Q03",
+          "in_corpus": true,
+          "semantic_cosine": 0.5761,
+          "rouge_l": 0.4734,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "medium",
+          "latency_s": 0.0376
+        },
+        {
+          "id": "Q04",
+          "in_corpus": true,
+          "semantic_cosine": 0.5068,
+          "rouge_l": 0.4049,
+          "keyword_coverage": 0.667,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0404
+        },
+        {
+          "id": "Q05",
+          "in_corpus": true,
+          "semantic_cosine": 0.3893,
+          "rouge_l": 0.3824,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0494
+        },
+        {
+          "id": "Q06",
+          "in_corpus": true,
+          "semantic_cosine": 0.795,
+          "rouge_l": 0.7957,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.2609
+        },
+        {
+          "id": "Q07",
+          "in_corpus": true,
+          "semantic_cosine": 0.821,
+          "rouge_l": 0.7529,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.3024
+        },
+        {
+          "id": "Q08",
+          "in_corpus": true,
+          "semantic_cosine": 0.6499,
+          "rouge_l": 0.4118,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0382
+        },
+        {
+          "id": "Q09",
+          "in_corpus": true,
+          "semantic_cosine": 0.7776,
+          "rouge_l": 0.7901,
+          "keyword_coverage": 1.0,
+          "has_citation": true,
+          "confidence_level": "high",
+          "latency_s": 0.0316
+        },
+        {
+          "id": "Q10",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0374
+        },
+        {
+          "id": "Q11",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0383
+        },
+        {
+          "id": "Q12",
+          "in_corpus": false,
+          "refused_correctly": true,
+          "confidence_level": "low",
+          "latency_s": 0.0604
+        }
+      ]
+    }
+  ]
+}
