@@ -104,7 +104,7 @@ class Settings:
         default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     )
     ollama_base_url: str = field(
-        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     )
     ollama_model: str = field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "llama3.1"))
     ollama_local_model: str = field(
@@ -112,6 +112,9 @@ class Settings:
     )
     ollama_base_model: str = field(
         default_factory=lambda: os.getenv("OLLAMA_BASE_MODEL", "qwen2.5:1.5b")
+    )
+    ollama_timeout_seconds: int = field(
+        default_factory=lambda: int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "150"))
     )
     default_approach: str = field(
         default_factory=lambda: os.getenv("DEFAULT_LLM_APPROACH", "gemini")

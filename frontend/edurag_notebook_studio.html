@@ -2111,8 +2111,10 @@
       if (!provider) return state.health?.llm_provider || 'Studio Local RAG';
       if (provider === 'daily_chat_instant' || provider === 'greeting_instant') return 'Routeur Conversationnel Instantané';
       if (provider === 'catalog_instant') return 'Catalogue SQLite Instantané';
-      if (provider === 'extractive_grounded_offline') return 'Synthétiseur Extractif Sourcé';
-      return provider.replace(/^gemini:/, 'Gemini · ').replace(/^openai_compatible:/, 'LLM · ').replace(/^ollama:/, 'Ollama · ');
+      if (provider === 'extractive_grounded_offline' || provider === 'extractive-fallback') return 'Fallback Extractif (Ollama indisponible)';
+      if (provider.startsWith('ollama:')) return `${provider.replace(/^ollama:/, '')} (Ollama)`;
+      if (provider.startsWith('gemini:')) return `${provider.replace(/^gemini:/, '')} (Gemini)`;
+      return provider.replace(/^openai_compatible:/, 'LLM · ');
     }
 
     function fireConfetti() {
@@ -2783,6 +2785,13 @@
       };
       const gate = gateMap[lvl] || gateMap.medium;
       const confPct = Math.round((msg.confidence_score || 0) * 100);
+      const rawProv = String(msg.llm_provider || '');
+      const modelLabel = formatModelLabel(rawProv);
+      const modelTone = rawProv.startsWith('ollama:')
+        ? 'text-emerald-400'
+        : rawProv.includes('extractive')
+        ? 'text-amber-400'
+        : 'text-indigo-400';
 
       return `
         <div class="pt-0.5">
@@ -2794,6 +2803,8 @@
           >
             <span class="text-indigo-400">⚡</span>
             <span>Trace RAG</span>
+            <span style="opacity: 0.4;">·</span>
+            <span class="font-semibold ${modelTone}">${escapeHtml(modelLabel)}</span>
             <span style="opacity: 0.4;">·</span>
             <span>${escapeHtml(chunksTxt)}</span>
             <span style="opacity: 0.4;">·</span>

@@ -2991,21 +2991,39 @@ class GeminiLLMProvider(LLMProvider):
 
 
 class OllamaLLMProvider(LLMProvider):
-    """Fournisseur LLM 100 % local via Ollama."""
+    """Fournisseur LLM 100 % local via Ollama (avec bascule optionnelle sur un modèle de base)."""
 
     def __init__(
         self,
         *,
         base_url: str,
         model: str,
+        fallback_model: Optional[str] = None,
         temperature: float = 0.15,
-        timeout: int = 90,
+        timeout: int = 150,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
+        self.fallback_model = fallback_model if fallback_model and fallback_model != model else None
         self.temperature = temperature
-        self.timeout = timeout
+        self.timeout = max(int(timeout), 120)
         self.name = f"ollama:{model}"
+
+    def _post_chat(
+        self, model_name: str, messages: list[dict[str, str]], max_tokens: int
+    ) -> str:
+        resp = requests.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": model_name,
+                "stream": False,
+                "options": {"temperature": self.temperature, "num_predict": max_tokens},
+                "messages": messages,
+            },
+            timeout=(5, self.timeout),
+        )
+        resp.raise_for_status()
+        return resp.json()["message"]["content"].strip()
 
     def _chat(
         self,
@@ -3022,18 +3040,21 @@ class OllamaLLMProvider(LLMProvider):
                 if role in ("user", "assistant") and content:
                     messages.append({"role": role, "content": content[:800]})
         messages.append({"role": "user", "content": user_prompt})
-        resp = requests.post(
-            f"{self.base_url}/api/chat",
-            json={
-                "model": self.model,
-                "stream": False,
-                "options": {"temperature": self.temperature, "num_predict": max_tokens},
-                "messages": messages,
-            },
-            timeout=(3, self.timeout),
-        )
-        resp.raise_for_status()
-        return resp.json()["message"]["content"].strip()
+        try:
+            self.name = f"ollama:{self.model}"
+            return self._post_chat(self.model, messages, max_tokens)
+        except Exception as primary_exc:
+            if self.fallback_model:
+                logger.warning(
+                    "Modèle Ollama '%s' indisponible (%s), tentative sur le modèle de base '%s'.",
+                    self.model,
+                    primary_exc,
+                    self.fallback_model,
+                )
+                content = self._post_chat(self.fallback_model, messages, max_tokens)
+                self.name = f"ollama:{self.fallback_model}"
+                return content
+            raise
 
     def generate_rag_answer(
         self,
@@ -3567,14 +3588,20 @@ def create_llm_provider_for_approach(
         status = check_ollama_availability(
             settings.ollama_base_url,
             preferred_models=[settings.ollama_local_model, settings.ollama_base_model],
-            timeout=1.2,
+            timeout=2.0,
         )
         chosen_model = status.get("matched_model") or settings.ollama_local_model
+        fallback_model = (
+            settings.ollama_base_model
+            if chosen_model != settings.ollama_base_model
+            else None
+        )
         return OllamaLLMProvider(
             base_url=settings.ollama_base_url,
             model=chosen_model,
+            fallback_model=fallback_model,
             temperature=settings.llm_temperature,
-            timeout=max(settings.llm_timeout_seconds, 90),
+            timeout=max(settings.ollama_timeout_seconds, 120),
         )
 
     return default_provider or create_llm_provider(settings)
