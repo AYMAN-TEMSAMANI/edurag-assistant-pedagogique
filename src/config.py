@@ -104,9 +104,34 @@ class Settings:
         default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     )
     ollama_base_url: str = field(
-        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+        default_factory=lambda: os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     )
     ollama_model: str = field(default_factory=lambda: os.getenv("OLLAMA_MODEL", "llama3.1"))
+    ollama_local_model: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_LOCAL_MODEL", "edurag-local")
+    )
+    ollama_base_model: str = field(
+        default_factory=lambda: os.getenv("OLLAMA_BASE_MODEL", "qwen2.5:1.5b")
+    )
+    ollama_timeout_seconds: int = field(
+        default_factory=lambda: int(os.getenv("OLLAMA_TIMEOUT_SECONDS", "150"))
+    )
+    default_approach: str = field(
+        default_factory=lambda: os.getenv("DEFAULT_LLM_APPROACH", "gemini")
+    )  # gemini | local
+    lora_adapter_dir: Path = field(
+        default_factory=lambda: Path(
+            os.getenv(
+                "LORA_ADAPTER_DIR",
+                str(BASE_DIR / "models" / "edurag-qwen2.5-1.5b-lora"),
+            )
+        )
+    )
+    mlflow_tracking_uri: str = field(
+        default_factory=lambda: os.getenv(
+            "MLFLOW_TRACKING_URI", f"sqlite:///{(BASE_DIR / 'mlflow.db').as_posix()}"
+        )
+    )
     llm_temperature: float = field(
         default_factory=lambda: float(os.getenv("LLM_TEMPERATURE", "0.15"))
     )

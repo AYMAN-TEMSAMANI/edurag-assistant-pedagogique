@@ -18,6 +18,24 @@ class HealthResponse(BaseModel):
     indexed_chunks: int
 
 
+class ApproachInfo(BaseModel):
+    id: Literal["gemini", "local"]
+    label: str
+    provider: str
+    model: str
+    available: bool
+    is_default: bool = False
+    details: str
+    model_size_gb: float = 0.0
+    finetuned_adapter_ready: bool = False
+
+
+class ApproachesStatusResponse(BaseModel):
+    default_approach: Literal["gemini", "local"]
+    active_llm_provider: str
+    approaches: list[ApproachInfo]
+
+
 class DocumentMetadata(BaseModel):
     id: str
     filename: str
@@ -94,6 +112,10 @@ class QuestionRequest(BaseModel):
         default="direct",
         description="Style pédagogique : direct (réponse complète) ou socratic (guidage socratique étape par étape).",
     )
+    llm_mode: Optional[Literal["gemini", "local"]] = Field(
+        default=None,
+        description="Approche Dual-Mode : 'gemini' (Cloud API) ou 'local' (Qwen2.5-1.5B Fine-tuné via Ollama).",
+    )
 
 
 class QuestionResponse(BaseModel):
@@ -125,6 +147,10 @@ class QuizRequest(BaseModel):
         default="examen",
         description="Niveau de difficulté du quiz : facile, examen ou difficile.",
     )
+    llm_mode: Optional[Literal["gemini", "local"]] = Field(
+        default=None,
+        description="Approche Dual-Mode : 'gemini' ou 'local'.",
+    )
 
 
 class QuizQuestion(BaseModel):
@@ -149,6 +175,10 @@ class FlashcardsRequest(BaseModel):
         description="Identifiants des supports PDF sur lesquels générer les flashcards 3D.",
     )
     num_cards: int = Field(default=8, ge=3, le=12)
+    llm_mode: Optional[Literal["gemini", "local"]] = Field(
+        default=None,
+        description="Approche Dual-Mode : 'gemini' ou 'local'.",
+    )
 
 
 class FlashcardItem(BaseModel):
@@ -423,6 +453,10 @@ class SummaryRequest(BaseModel):
         default="medium",
         description="Niveau de détail du résumé : short, medium ou detailed.",
     )
+    llm_mode: Optional[Literal["gemini", "local"]] = Field(
+        default=None,
+        description="Approche Dual-Mode : 'gemini' ou 'local'.",
+    )
 
 
 class SummaryResponse(BaseModel):
@@ -434,6 +468,7 @@ class SummaryResponse(BaseModel):
     key_concepts: list[str]
     page_count: int
     latency_ms: float
+    llm_provider: str = ""
 
 
 class RecommendationRequest(BaseModel):

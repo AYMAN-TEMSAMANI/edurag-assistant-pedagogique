@@ -1,0 +1,43 @@
+# ==============================================================================
+# Hyperparamètres & Configuration du Pipeline MLOps EduRAG (DVC + MLflow)
+# ==============================================================================
+
+prepare_data:
+  sample_dir: data/sample_courses
+  output_dir: data/training
+  chunk_size: 700
+  chunk_overlap: 120
+  train_ratio: 0.70
+  val_ratio: 0.15
+  seed: 42
+
+train:
+  base_model: Qwen/Qwen2.5-1.5B-Instruct
+  output_dir: models/edurag-qwen2.5-1.5b-lora
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+  use_4bit: true
+  num_train_epochs: 3
+  per_device_train_batch_size: 2
+  gradient_accumulation_steps: 4
+  learning_rate: 0.0002
+  max_seq_length: 512
+  seed: 42
+  # Mettre à false sur machine GPU CUDA pour lancer le fine-tuning QLoRA complet
+  light_mode: true
+
+evaluate:
+  sample_dir: data/sample_courses
+  dataset_path: evaluation/eval_dataset.json
+  reports_dir: evaluation/reports
+  embedding_provider: tfidf
+
+mlflow:
+  experiment_name: edurag-dual-mode-mlops
+  tracking_uri: sqlite:///mlflow.db

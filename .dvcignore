@@ -1,0 +1,10 @@
+# Fichiers ignorés par DVC
+.git/
+.venv/
+__pycache__/
+*.pyc
+mlruns/
+mlflow.db
+data/uploads/
+data/chroma_db/
+data/*.db

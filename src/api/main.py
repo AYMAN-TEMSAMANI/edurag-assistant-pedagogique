@@ -17,6 +17,7 @@ from src.ai.pdf_parser import PDFExtractionError
 from src.api.dependencies import get_rag_service, verify_api_key
 from src.config import BASE_DIR, Settings, get_settings
 from src.models.schemas import (
+    ApproachesStatusResponse,
     AudioScriptRequest,
     AudioScriptResponse,
     ConversationDetailResponse,
@@ -207,6 +208,17 @@ def create_app(
         """Vérifie l'état de l'API, de la base vectorielle et du fournisseur IA actif."""
         return HealthResponse(**svc.get_system_health())
 
+    @app.get(
+        "/models/approaches",
+        response_model=ApproachesStatusResponse,
+        tags=["Système"],
+    )
+    def get_model_approaches(
+        svc: RAGService = Depends(get_rag_service),
+    ) -> ApproachesStatusResponse:
+        """Retourne l'état de disponibilité des deux approches Dual-Mode (Gemini Cloud vs Local Fine-tuné Ollama)."""
+        return ApproachesStatusResponse(**svc.get_approaches_status())
+
     # --- Documents ---
 
     @app.post(
@@ -384,6 +396,7 @@ def create_app(
                 top_k=payload.top_k,
                 allow_general_knowledge=payload.allow_general_knowledge,
                 tutor_mode=payload.tutor_mode,
+                llm_mode=payload.llm_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -407,6 +420,7 @@ def create_app(
                 top_k=payload.top_k,
                 allow_general_knowledge=True,
                 tutor_mode=payload.tutor_mode,
+                llm_mode=payload.llm_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -427,6 +441,7 @@ def create_app(
                 document_ids=payload.document_ids,
                 num_questions=payload.num_questions,
                 difficulty=payload.difficulty,
+                llm_mode=payload.llm_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -446,6 +461,7 @@ def create_app(
             result = svc.generate_flashcards(
                 document_ids=payload.document_ids,
                 num_cards=payload.num_cards,
+                llm_mode=payload.llm_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
@@ -766,7 +782,9 @@ def create_app(
         """Génère un résumé structuré et les notions clés d'un support de cours indexé."""
         try:
             result = svc.summarize_document(
-                document_id=payload.document_id, detail_level=payload.detail_level
+                document_id=payload.document_id,
+                detail_level=payload.detail_level,
+                llm_mode=payload.llm_mode,
             )
         except DocumentNotFoundError as exc:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

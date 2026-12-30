@@ -458,6 +458,7 @@ def submit_question(question_text: str, selected_doc_ids: Optional[list[str]], t
         "conversation_id": st.session_state.conversation_id,
         "document_ids": selected_doc_ids or None,
         "top_k": top_k,
+        "llm_mode": st.session_state.get("llm_mode", "gemini"),
     }
     result = api_post("/questions", json_body=payload)
     st.session_state.conversation_id = result["conversation_id"]
@@ -483,6 +484,8 @@ if "conversation_id" not in st.session_state:
     st.session_state.conversation_id = None
 if "chat_messages" not in st.session_state:
     st.session_state.chat_messages = []
+if "llm_mode" not in st.session_state:
+    st.session_state.llm_mode = "gemini"
 
 
 # ==============================================================================
@@ -508,6 +511,18 @@ with st.sidebar:
             "🧭 Recommandations",
             "📊 Historique & Suivi",
         ],
+        label_visibility="collapsed",
+    )
+
+    st.markdown("---")
+    st.markdown("**Approche LLM (Dual-Mode)**")
+    st.session_state.llm_mode = st.radio(
+        "Approche LLM",
+        ["gemini", "local"],
+        index=0 if st.session_state.llm_mode == "gemini" else 1,
+        format_func=lambda m: (
+            "☁️ Cloud · Gemini API" if m == "gemini" else "💻 Local · Qwen2.5-1.5B (Ollama)"
+        ),
         label_visibility="collapsed",
     )
 
@@ -818,6 +833,7 @@ elif page == "✨ Résumés Express":
                         json_body={
                             "document_id": doc_map[chosen_label],
                             "detail_level": detail_level,
+                            "llm_mode": st.session_state.get("llm_mode", "gemini"),
                         },
                     )
                     chips_html = "".join(

@@ -22,7 +22,13 @@ from src.ai.embeddings import (
     create_embedding_provider,
     normalize_for_lexical,
 )
-from src.ai.llm import ExtractiveGroundedLLMProvider, LLMProvider, create_llm_provider
+from src.ai.llm import (
+    ExtractiveGroundedLLMProvider,
+    LLMProvider,
+    check_ollama_availability,
+    create_llm_provider,
+    create_llm_provider_for_approach,
+)
 from src.ai.pdf_parser import PDFExtractionError, extract_pdf_pages
 from src.ai.vector_store import RetrievedChunk, VectorStore, create_vector_store
 from src.config import BASE_DIR, Settings
@@ -436,7 +442,84 @@ class RAGService:
         self.embeddings = embedding_provider or create_embedding_provider(settings)
         self.vector_store = vector_store or create_vector_store(settings)
         self.llm = llm_provider or create_llm_provider(settings)
+        self._approach_providers: dict[str, LLMProvider] = {}
         self._embed_query_lru = lru_cache(maxsize=128)(self._embed_query_raw)
+
+    def _resolve_llm(self, llm_mode: Optional[str] = None) -> LLMProvider:
+        """Retourne le fournisseur LLM correspondant à l'approche demandée ('gemini' | 'local')."""
+        if not llm_mode:
+            return self.llm
+        mode = llm_mode.strip().lower()
+        if mode not in ("gemini", "local"):
+            return self.llm
+        if mode not in self._approach_providers:
+            self._approach_providers[mode] = create_llm_provider_for_approach(
+                self.settings, mode, default_provider=self.llm
+            )
+        return self._approach_providers[mode]
+
+    def get_approaches_status(self) -> dict[str, Any]:
+        """Retourne l'état de disponibilité des deux approches (Cloud Gemini vs Local Fine-tuné)."""
+        gemini_ready = bool(self.settings.gemini_api_key)
+        ollama_info = check_ollama_availability(
+            self.settings.ollama_base_url,
+            preferred_models=[self.settings.ollama_local_model, self.settings.ollama_base_model],
+            timeout=1.2,
+        )
+        adapter_ready = (self.settings.lora_adapter_dir / "adapter_config.json").exists()
+        local_model = ollama_info.get("matched_model") or self.settings.ollama_local_model
+        local_ready = bool(ollama_info.get("reachable") and ollama_info.get("matched_model"))
+
+        if ollama_info.get("reachable") and not ollama_info.get("matched_model"):
+            local_details = (
+                f"Serveur Ollama actif ({self.settings.ollama_base_url}), mais le modèle "
+                f"'{self.settings.ollama_local_model}' / '{self.settings.ollama_base_model}' "
+                "n'est pas encore installé (lancez `python training/export_ollama.py`)."
+            )
+        elif local_ready:
+            local_details = (
+                f"Ollama prêt sur {self.settings.ollama_base_url} avec le modèle `{local_model}`"
+                + (" (adaptateur LoRA détecté)." if adapter_ready else ".")
+            )
+        else:
+            local_details = (
+                f"Serveur Ollama non détecté sur {self.settings.ollama_base_url} "
+                "(bascule extractive hors-ligne automatique si sélectionné)."
+            )
+
+        default_app = "local" if self.settings.default_approach.lower() == "local" else "gemini"
+        return {
+            "default_approach": default_app,
+            "active_llm_provider": self.llm.name,
+            "approaches": [
+                {
+                    "id": "gemini",
+                    "label": "Cloud · Gemini API",
+                    "provider": "gemini",
+                    "model": self.settings.gemini_model,
+                    "available": gemini_ready,
+                    "is_default": default_app == "gemini",
+                    "details": (
+                        f"API Gemini configurée ({self.settings.gemini_model}) — Vision OCR, Nano Banana & Studio complet."
+                        if gemini_ready
+                        else "Clé GEMINI_API_KEY non configurée (bascule extractive hors-ligne active)."
+                    ),
+                    "model_size_gb": 0.0,
+                    "finetuned_adapter_ready": False,
+                },
+                {
+                    "id": "local",
+                    "label": "Local Fine-tuné · Qwen2.5-1.5B (Ollama)",
+                    "provider": "ollama",
+                    "model": local_model,
+                    "available": local_ready,
+                    "is_default": default_app == "local",
+                    "details": local_details,
+                    "model_size_gb": 0.98,
+                    "finetuned_adapter_ready": adapter_ready,
+                },
+            ],
+        }
 
     def _embed_query_raw(self, normalized_key: str) -> tuple[float, ...]:
         return tuple(self.embeddings.embed_query(normalized_key))
@@ -859,8 +942,10 @@ class RAGService:
         top_k: Optional[int] = None,
         allow_general_knowledge: bool = False,
         tutor_mode: str = "direct",
+        llm_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         start_time = time.perf_counter()
+        active_llm = self._resolve_llm(llm_mode)
         mode = "socratic" if str(tutor_mode).lower() == "socratic" else "direct"
         clean_q = question.strip()
         if len(clean_q) < 3:
@@ -926,10 +1011,10 @@ class RAGService:
         # 0) Mode opt-in explicite : Tuteur IA Connaissances Générales (hors-support)
         if allow_general_knowledge:
             try:
-                answer = self.llm.generate_general_answer(
+                answer = active_llm.generate_general_answer(
                     clean_q, chat_history=chat_history, tutor_mode=mode
                 )
-                used_llm_provider = self.llm.name
+                used_llm_provider = active_llm.name
             except Exception as exc:
                 logger.warning("Erreur fournisseur LLM en mode hors-support (%s), bascule notice.", exc)
                 fallback = ExtractiveGroundedLLMProvider()
@@ -1069,14 +1154,14 @@ class RAGService:
             overview_chunks = self._collect_overview_chunks(target_docs, max_total=6)
             if overview_chunks:
                 try:
-                    answer = self.llm.generate_rag_answer(
+                    answer = active_llm.generate_rag_answer(
                         clean_q,
                         overview_chunks,
                         available_documents=available_doc_labels,
                         chat_history=chat_history,
                         tutor_mode=mode,
                     )
-                    used_llm_provider = self.llm.name
+                    used_llm_provider = active_llm.name
                 except Exception as exc:
                     logger.warning("Erreur fournisseur LLM (%s), bascule extractive.", exc)
                     fallback = ExtractiveGroundedLLMProvider()
@@ -1170,7 +1255,7 @@ class RAGService:
                     anchor_warn,
                 )
 
-        used_llm_provider = self.llm.name
+        used_llm_provider = active_llm.name
 
         # Ne jamais refuser de force une question valide ciblant un document dont le titre matche
         if confidence_level == "low" and title_matched_docs:
@@ -1215,14 +1300,14 @@ class RAGService:
                 if c.similarity_score >= self.effective_thresholds()[0] * 0.85
             ] or retrieved[:2]
             try:
-                answer = self.llm.generate_rag_answer(
+                answer = active_llm.generate_rag_answer(
                     clean_q,
                     relevant,
                     available_documents=available_doc_labels,
                     chat_history=chat_history,
                     tutor_mode=mode,
                 )
-                used_llm_provider = self.llm.name
+                used_llm_provider = active_llm.name
             except Exception as exc:
                 logger.warning("Erreur fournisseur LLM (%s), bascule extractive.", exc)
                 fallback = ExtractiveGroundedLLMProvider()
@@ -1338,9 +1423,11 @@ class RAGService:
         document_ids: Optional[list[str]] = None,
         num_questions: int = 5,
         difficulty: str = "examen",
+        llm_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         """Génère un QCM dynamique (difficulté configurable) à partir des PDF sélectionnés."""
         start_time = time.perf_counter()
+        active_llm = self._resolve_llm(llm_mode)
         target_docs, sampled = self._sample_studio_chunks(document_ids=document_ids, max_total=10)
         if not target_docs:
             raise ValueError("Aucun support de cours PDF n'est sélectionné pour générer le quiz.")
@@ -1348,10 +1435,10 @@ class RAGService:
             raise ValueError("Les supports sélectionnés ne contiennent pas assez de contenu indexé pour créer un quiz.")
 
         try:
-            questions = self.llm.generate_quiz(
+            questions = active_llm.generate_quiz(
                 sampled, num_questions=num_questions, difficulty=difficulty
             )
-            used_provider = self.llm.name
+            used_provider = active_llm.name
         except Exception as exc:
             logger.warning("Erreur LLM génération quiz (%s), bascule extractive.", exc)
             fallback = ExtractiveGroundedLLMProvider()
@@ -1376,9 +1463,11 @@ class RAGService:
         *,
         document_ids: Optional[list[str]] = None,
         num_cards: int = 8,
+        llm_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         """Génère 8 flashcards 3D profondes de niveau examen depuis les PDF actifs."""
         start_time = time.perf_counter()
+        active_llm = self._resolve_llm(llm_mode)
         target_docs, sampled = self._sample_studio_chunks(document_ids=document_ids, max_total=12)
         if not target_docs:
             raise ValueError("Aucun support de cours PDF n'est sélectionné pour générer des flashcards.")
@@ -1386,8 +1475,8 @@ class RAGService:
             raise ValueError("Les supports sélectionnés ne contiennent pas assez de contenu indexé.")
 
         try:
-            cards = self.llm.generate_flashcards(sampled, num_cards=num_cards)
-            used_provider = self.llm.name
+            cards = active_llm.generate_flashcards(sampled, num_cards=num_cards)
+            used_provider = active_llm.name
         except Exception as exc:
             logger.warning("Erreur LLM génération flashcards (%s), bascule extractive.", exc)
             fallback = ExtractiveGroundedLLMProvider()
@@ -1801,9 +1890,13 @@ class RAGService:
         return [term for term, _ in counts.most_common(max_concepts)]
 
     def summarize_document(
-        self, document_id: str, detail_level: str = "medium"
+        self,
+        document_id: str,
+        detail_level: str = "medium",
+        llm_mode: Optional[str] = None,
     ) -> dict[str, Any]:
         start_time = time.perf_counter()
+        active_llm = self._resolve_llm(llm_mode)
         doc = self.repo.get_document(document_id)
         if not doc:
             raise DocumentNotFoundError(f"Document introuvable : {document_id}")
@@ -1814,12 +1907,15 @@ class RAGService:
             raise ValueError("Le document ne contient aucun texte indexé.")
 
         try:
-            summary = self.llm.generate_summary(doc["title"], full_text, detail_level)
+            summary = active_llm.generate_summary(doc["title"], full_text, detail_level)
+            used_provider = active_llm.name
         except Exception as exc:
             logger.warning("Erreur LLM résumé (%s), bascule extractive.", exc)
-            summary = ExtractiveGroundedLLMProvider().generate_summary(
+            fallback = ExtractiveGroundedLLMProvider()
+            summary = fallback.generate_summary(
                 doc["title"], full_text, detail_level
             )
+            used_provider = fallback.name
 
         latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
         return {
@@ -1831,6 +1927,7 @@ class RAGService:
             "key_concepts": self._extract_key_concepts(full_text),
             "page_count": doc["page_count"],
             "latency_ms": latency_ms,
+            "llm_provider": used_provider,
         }
 
     # --- Recommandations de ressources ---

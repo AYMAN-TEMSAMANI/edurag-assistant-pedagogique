@@ -12,3 +12,17 @@ data/*.db
 data/*.db-journal
 .DS_Store
 *.log
+
+# MLOps (MLflow, DVC cache, datasets générés et gros poids de modèles)
+mlruns/
+mlartifacts/
+mlflow.db
+.dvc/cache/
+.dvc/tmp/
+data/training/
+models/edurag-qwen2.5-1.5b-lora/*.safetensors
+models/edurag-qwen2.5-1.5b-lora/*.bin
+models/edurag-qwen2.5-1.5b-lora/checkpoints/
+*.gguf
+*.pt
+*.pth

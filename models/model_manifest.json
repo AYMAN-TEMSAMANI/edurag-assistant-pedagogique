@@ -1,7 +1,7 @@
 {
-  "manifest_version": "1.0.0",
-  "project": "Projet 01 - Assistant Pedagogique Intelligent (RAG)",
-  "pipeline_version": "rag-v1.0.0",
+  "manifest_version": "2.0.0",
+  "project": "Projet 01 - Assistant Pedagogique Intelligent (RAG) — Architecture Dual-Mode",
+  "pipeline_version": "rag-dual-mode-v2.0.0",
   "embedding_config": {
     "primary_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
     "fallback_model": "hashing_hybrid_2048d",
@@ -16,9 +16,58 @@
     "hashing_min_similarity_threshold": 0.10,
     "hashing_high_confidence_threshold": 0.24
   },
+  "approaches": {
+    "gemini": {
+      "id": "gemini",
+      "label": "Cloud · Gemini API",
+      "provider": "gemini",
+      "default_model": "gemini-2.0-flash",
+      "deployment": "cloud_api",
+      "model_size_gb": 0.0,
+      "capabilities": [
+        "rag_3_tier_grounding",
+        "vision_ocr",
+        "nano_banana_visuals",
+        "studio_3d_stages",
+        "quiz_flashcards_summaries"
+      ],
+      "default_approach": true
+    },
+    "local": {
+      "id": "local",
+      "label": "Local Fine-tuné · Qwen2.5-1.5B (Ollama)",
+      "provider": "ollama",
+      "base_model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "ollama_base_tag": "qwen2.5:1.5b",
+      "ollama_finetuned_tag": "edurag-local",
+      "lora_adapter_path": "models/edurag-qwen2.5-1.5b-lora",
+      "modelfile_path": "models/Modelfile",
+      "deployment": "local_ollama",
+      "model_size_gb": 0.98,
+      "finetuning_method": "LoRA / QLoRA 4-bit SFT",
+      "capabilities": [
+        "rag_3_tier_grounding",
+        "offline_privacy",
+        "zero_api_cost",
+        "quiz_flashcards_summaries"
+      ],
+      "default_approach": false
+    }
+  },
   "llm_config": {
-    "supported_providers": ["openai_compatible", "gemini", "ollama", "extractive_grounded_offline"],
+    "supported_providers": [
+      "gemini",
+      "ollama",
+      "openai_compatible",
+      "extractive_grounded_offline"
+    ],
     "default_temperature": 0.15
+  },
+  "mlops": {
+    "dvc_pipeline": "dvc.yaml",
+    "params_file": "params.yaml",
+    "mlflow_experiment": "edurag-dual-mode-mlops",
+    "registry_model_name": "edurag-qwen2.5-1.5b-lora"
   },
   "verified_benchmark": {
     "dataset": "evaluation/eval_dataset.json",

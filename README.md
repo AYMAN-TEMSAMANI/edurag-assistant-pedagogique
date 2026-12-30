@@ -28,6 +28,7 @@
 - ** Quiz Exam IA Dynamique** : génère 5 QCM personnalisés selon 3 niveaux (*Facile / Examen / Difficile*) avec formules KaTeX, explications sourcées, anneau de score animé et confettis à 100 %.
 - ** Canvas Visuel · Nano Banana** : génère des infographies, schémas d'architecture, mindmaps ou fiches formules via Gemini Native Image (`Nano Banana`) avec bascule garantie vers un **Vector Canvas SVG** dark-mode et export **PNG haute résolution** en 1 clic.
 - ** Studio 3 Colonnes Redimensionnable & Réorganisable (60fps)** : poignées de redimensionnement fluides, glisser-déposer / flèches `←`/`→` pour réorganiser **Sources / Chat / Studio**, palette **Spotlight (`Ctrl+K`)**, **Trace RAG** dépliable sous chaque réponse et tiroir **Inspecteur de Source**.
+- ** Architecture Dual-Mode (Cloud Gemini vs Local Fine-tuné Qwen2.5-1.5B) & MLOps (DVC + MLflow)** : bascule 1-clic dans le header entre **☁️ Cloud (Gemini API)** et **💻 Local (`edurag-local` / `Qwen2.5-1.5B-Instruct` LoRA via Ollama)**, pipeline reproductible `dvc.yaml` (`prepare_data` → `train` → `evaluate`), tracking MLflow et benchmark comparatif automatisé (voir [docs/05_mlops_finetuning.md](docs/05_mlops_finetuning.md)).
 
 
 ---
@@ -115,6 +116,7 @@ docker run -p 8000:8000 --env-file .env edurag-api
 | --- | --- | --- |
 | `GET` | `/` | Sert l'interface web **EduRAG Notebook Studio** |
 | `GET` | `/health` | État du système, vector store, embeddings et LLM actif |
+| `GET` | `/models/approaches` | Disponibilité des 2 approches Dual-Mode (`gemini` vs `local` Ollama) |
 | `POST` | `/documents` | Importer et indexer un PDF (Vision OCR + anti-doublon SHA-256) |
 | `POST` | `/documents/load-samples` | Indexer en 1 clic les 3 supports de cours de démonstration |
 | `GET` | `/documents` / `/documents/{id}` | Lister les supports ou inspecter leurs passages indexés |
@@ -141,6 +143,10 @@ EMBEDDING_PROVIDER=tfidf VECTOR_STORE_BACKEND=local python -m unittest discover 
 
 # Exécuter le benchmark d'évaluation RAG (Ch. 3)
 python evaluation/eval_rag.py
+
+# Exécuter la chaîne MLOps complète (DVC : prepare_data -> train -> evaluate + MLflow)
+dvc repro
+mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5000
 ```
 
 ---

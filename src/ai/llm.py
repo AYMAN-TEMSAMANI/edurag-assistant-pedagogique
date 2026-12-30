@@ -2991,21 +2991,39 @@ class GeminiLLMProvider(LLMProvider):
 
 
 class OllamaLLMProvider(LLMProvider):
-    """Fournisseur LLM 100 % local via Ollama."""
+    """Fournisseur LLM 100 % local via Ollama (avec bascule optionnelle sur un modèle de base)."""
 
     def __init__(
         self,
         *,
         base_url: str,
         model: str,
+        fallback_model: Optional[str] = None,
         temperature: float = 0.15,
-        timeout: int = 90,
+        timeout: int = 150,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.model = model
+        self.fallback_model = fallback_model if fallback_model and fallback_model != model else None
         self.temperature = temperature
-        self.timeout = timeout
+        self.timeout = max(int(timeout), 120)
         self.name = f"ollama:{model}"
+
+    def _post_chat(
+        self, model_name: str, messages: list[dict[str, str]], max_tokens: int
+    ) -> str:
+        resp = requests.post(
+            f"{self.base_url}/api/chat",
+            json={
+                "model": model_name,
+                "stream": False,
+                "options": {"temperature": self.temperature, "num_predict": max_tokens},
+                "messages": messages,
+            },
+            timeout=(5, self.timeout),
+        )
+        resp.raise_for_status()
+        return resp.json()["message"]["content"].strip()
 
     def _chat(
         self,
@@ -3022,18 +3040,21 @@ class OllamaLLMProvider(LLMProvider):
                 if role in ("user", "assistant") and content:
                     messages.append({"role": role, "content": content[:800]})
         messages.append({"role": "user", "content": user_prompt})
-        resp = requests.post(
-            f"{self.base_url}/api/chat",
-            json={
-                "model": self.model,
-                "stream": False,
-                "options": {"temperature": self.temperature, "num_predict": max_tokens},
-                "messages": messages,
-            },
-            timeout=self.timeout,
-        )
-        resp.raise_for_status()
-        return resp.json()["message"]["content"].strip()
+        try:
+            self.name = f"ollama:{self.model}"
+            return self._post_chat(self.model, messages, max_tokens)
+        except Exception as primary_exc:
+            if self.fallback_model:
+                logger.warning(
+                    "Modèle Ollama '%s' indisponible (%s), tentative sur le modèle de base '%s'.",
+                    self.model,
+                    primary_exc,
+                    self.fallback_model,
+                )
+                content = self._post_chat(self.fallback_model, messages, max_tokens)
+                self.name = f"ollama:{self.fallback_model}"
+                return content
+            raise
 
     def generate_rag_answer(
         self,
@@ -3503,3 +3524,84 @@ def create_llm_provider(settings: Settings) -> LLMProvider:
         "Aucune clé API LLM configurée : activation du synthétiseur extractif sourcé hors-ligne."
     )
     return ExtractiveGroundedLLMProvider()
+
+
+def check_ollama_availability(
+    base_url: str,
+    preferred_models: Optional[list[str]] = None,
+    timeout: float = 1.5,
+) -> dict[str, Any]:
+    """Vérifie rapidement si le serveur Ollama local répond et quels modèles sont présents."""
+    url = base_url.rstrip("/")
+    preferred = [m for m in (preferred_models or []) if m]
+    try:
+        resp = requests.get(f"{url}/api/tags", timeout=timeout)
+        resp.raise_for_status()
+        raw_models = resp.json().get("models") or []
+        installed = [str(m.get("name", "")).strip() for m in raw_models if m.get("name")]
+        matched: Optional[str] = None
+        for pref in preferred:
+            for inst in installed:
+                if inst == pref or inst.startswith(f"{pref}:") or inst.split(":")[0] == pref:
+                    matched = inst
+                    break
+            if matched:
+                break
+        return {
+            "reachable": True,
+            "installed_models": installed,
+            "matched_model": matched,
+        }
+    except Exception as exc:
+        return {
+            "reachable": False,
+            "installed_models": [],
+            "matched_model": None,
+            "error": str(exc),
+        }
+
+
+def create_llm_provider_for_approach(
+    settings: Settings,
+    approach: Optional[str],
+    default_provider: Optional[LLMProvider] = None,
+) -> LLMProvider:
+    """Résout le fournisseur LLM pour l'architecture Dual-Mode ('gemini' vs 'local')."""
+    if not approach:
+        return default_provider or create_llm_provider(settings)
+
+    mode = approach.strip().lower()
+    if mode == "gemini":
+        if settings.gemini_api_key:
+            return GeminiLLMProvider(
+                api_key=settings.gemini_api_key,
+                model=settings.gemini_model,
+                temperature=settings.llm_temperature,
+                timeout=settings.llm_timeout_seconds,
+            )
+        if default_provider is not None and default_provider.name.startswith("gemini:"):
+            return default_provider
+        logger.info("Mode 'gemini' demandé sans GEMINI_API_KEY : bascule extractive hors-ligne.")
+        return ExtractiveGroundedLLMProvider()
+
+    if mode == "local":
+        status = check_ollama_availability(
+            settings.ollama_base_url,
+            preferred_models=[settings.ollama_local_model, settings.ollama_base_model],
+            timeout=2.0,
+        )
+        chosen_model = status.get("matched_model") or settings.ollama_local_model
+        fallback_model = (
+            settings.ollama_base_model
+            if chosen_model != settings.ollama_base_model
+            else None
+        )
+        return OllamaLLMProvider(
+            base_url=settings.ollama_base_url,
+            model=chosen_model,
+            fallback_model=fallback_model,
+            temperature=settings.llm_temperature,
+            timeout=max(settings.ollama_timeout_seconds, 120),
+        )
+
+    return default_provider or create_llm_provider(settings)
